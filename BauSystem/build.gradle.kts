@@ -33,6 +33,7 @@ tasks.build {
 
 dependencies {
     implementation(project(":BauSystem:BauSystem_RegionFixed"))
+    implementation(project(":BauSystem:BauSystem_RegionDynamic"))
     implementation(project(":BauSystem:BauSystem_Main"))
 }
 
