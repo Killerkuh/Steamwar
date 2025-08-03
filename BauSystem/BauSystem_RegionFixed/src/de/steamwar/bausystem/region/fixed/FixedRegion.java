@@ -138,6 +138,11 @@ public class FixedRegion implements Region {
         public void delete() {
             file.delete();
         }
+
+        @Override
+        public long getCreationTime() {
+            return file.lastModified();
+        }
     }
 
     public FixedRegion(String name, FixedRegionData flagStorage, Prototype prototype, YAPIONObject regionConfig, WorldData.RegionEntry regionData) {
