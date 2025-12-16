@@ -32,11 +32,11 @@ public abstract class RegionData {
     protected final WorldData.RegionEntry data;
     protected final Map<String, String> flagData;
     protected final Runnable onChange;
+
     protected final Map<Flag<?>, Flag.Value<?>> flagMap = new HashMap<>();
+    private Property<SchematicNode, Integer> testblockSchematic = new Property<>("testblockSchematic", SchematicNode::byId, SchematicNode::getId);
 
-    private SchematicNode testblockSchematic;
-
-    protected RegionData(WorldData.RegionEntry data, Runnable onChange) {
+    protected RegionData(YAPIONObject data, Runnable onChange) {
         this.data = data;
         this.flagData = data.getFlags();
         this.onChange = onChange;
@@ -111,5 +111,41 @@ public abstract class RegionData {
         return getClass().getSimpleName() + "{" +
                 "flagMap=" + flagMap +
                 '}';
+    }
+
+    private final class Property<T, K> {
+        private final String field;
+        private final Function<K, T> loader;
+        private final Function<T, K> writer;
+
+        private T value;
+
+        public Property(String field, Function<K, T> loader, Function<T, K> writer) {
+            this.field = field;
+            this.loader = loader;
+            this.writer = writer;
+            properties.add(this);
+        }
+
+        public void load() {
+            if (flagData.containsKey(field)) {
+                value = loader.apply(flagData.getPlainValue(field));
+            } else {
+                value = null;
+            }
+        }
+
+        public T get() {
+            return value;
+        }
+
+        public void set(T value) {
+            this.value = value;
+            if (value == null) {
+                flagData.remove(field);
+            } else {
+                flagData.put(field, writer.apply(value));
+            }
+        }
     }
 }
