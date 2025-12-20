@@ -23,14 +23,21 @@ import de.steamwar.bausystem.region.flags.Flag;
 import de.steamwar.bausystem.worlddata.WorldData;
 import de.steamwar.sql.SchematicNode;
 import lombok.NonNull;
+import lombok.Setter;
+import yapion.hierarchy.types.YAPIONObject;
 
 import java.util.HashMap;
 import java.util.Map;
 
 public abstract class RegionData {
 
-    protected final WorldData.RegionEntry data;
-    protected final Map<String, String> flagData;
+    @Setter
+    protected RegionDataStore store;
+
+    private final List<Property<?, ?>> properties = new ArrayList<>();
+
+    protected final YAPIONObject data;
+    protected final YAPIONObject flagData;
     protected final Runnable onChange;
 
     protected final Map<Flag<?>, Flag.Value<?>> flagMap = new HashMap<>();
