@@ -22,7 +22,6 @@ package de.steamwar.bausystem.region.fixed.loader;
 import de.steamwar.bausystem.region.fixed.FixedGlobalRegion;
 import de.steamwar.bausystem.region.fixed.FixedGlobalRegionData;
 import de.steamwar.bausystem.region.fixed.Prototype;
-import de.steamwar.bausystem.worlddata.WorldData;
 import lombok.experimental.UtilityClass;
 import org.bukkit.Bukkit;
 import yapion.hierarchy.diff.DiffChange;
@@ -54,7 +53,6 @@ public class RegionLoader {
         }
         loaded = yapionObject;
 
-        WorldData worldData = WorldData.STORE.get();
         yapionObject.forEach((key, yapionAnyType) -> {
             if (key.equals("global")) {
                 return;
@@ -62,12 +60,9 @@ public class RegionLoader {
             if (!(yapionAnyType instanceof YAPIONObject)) {
                 return;
             }
-
-            YAPIONObject regionConfig = (YAPIONObject) yapionAnyType;
-            WorldData.RegionEntry regionData = worldData.getRegions().computeIfAbsent(key, k -> new WorldData.RegionEntry());
-            Prototype.generateRegion(key, regionConfig, regionData);
+            Prototype.generateRegion(key, (YAPIONObject) yapionAnyType);
         });
 
-        FixedGlobalRegion.setFLAG_STORAGE(new FixedGlobalRegionData(worldData.getGlobalRegion(), WorldData.STORE::save));
+        FixedGlobalRegion.setFLAG_STORAGE(new FixedGlobalRegionData(FixedGlobalRegion.INSTANCE));
     }
 }

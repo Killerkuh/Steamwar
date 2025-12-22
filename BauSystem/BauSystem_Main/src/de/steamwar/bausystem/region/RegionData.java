@@ -23,43 +23,28 @@ import de.steamwar.bausystem.region.flags.Flag;
 import de.steamwar.bausystem.worlddata.WorldData;
 import de.steamwar.sql.SchematicNode;
 import lombok.NonNull;
-import lombok.Setter;
-import yapion.hierarchy.types.YAPIONObject;
 
 import java.util.HashMap;
 import java.util.Map;
 
 public abstract class RegionData {
 
-    @Setter
     protected RegionDataStore store;
 
     private final List<Property<?, ?>> properties = new ArrayList<>();
 
-    protected final YAPIONObject data;
-    protected final YAPIONObject flagData;
-    protected final Runnable onChange;
-
     protected final Map<Flag<?>, Flag.Value<?>> flagMap = new HashMap<>();
-    private Property<SchematicNode, Integer> testblockSchematic = new Property<>("testblockSchematic", SchematicNode::byId, SchematicNode::getId);
+    protected final Property<SchematicNode, Integer> testblockSchematic = new Property<>("testblockSchematic", SchematicNode::byId, SchematicNode::getId);
 
-    protected RegionData(YAPIONObject data, Runnable onChange) {
-        this.data = data;
-        this.flagData = data.getFlags();
-        this.onChange = onChange;
+    protected RegionData(RegionDataStore store) {
+        this.store = store;
         initialize();
-        for (final Flag flag : Flag.getFlags()) {
-            if (!has(flag).isWritable()) continue;
-            try {
-                String s = flagData.get(flag.name());
-                flagMap.put(flag, flag.valueOfValue(s));
-            } catch (Exception e) {
-                flagMap.put(flag, (Flag.Value<?>) flag.getDefaultValue());
-            }
-        }
-        if (data.getTestblockSchematic() != null) {
-            testblockSchematic = SchematicNode.byId(data.getTestblockSchematic());
-        }
+        store.loadRegionData(this);
+    }
+
+    public void setStore(RegionDataStore store) {
+        this.store = store;
+        store.loadRegionData(this);
     }
 
     protected void initialize() {
@@ -74,8 +59,7 @@ public abstract class RegionData {
     public final <T extends Enum<T> & Flag.Value<T>> boolean set(@NonNull Flag<T> flag, @NonNull T value) {
         if (has(flag).isWritable()) {
             if (flagMap.put(flag, value) != value) {
-                flagData.put(flag.name(), value.name());
-                onChange.run();
+                store.saveRegionData(this);
                 return true;
             }
         }
@@ -91,16 +75,18 @@ public abstract class RegionData {
         for (Flag flag : Flag.getFlags()) {
             if (has(flag).isWritable()) {
                 flagMap.remove(flag);
-                flagData.remove(flag.name());
             }
         }
-        testblockSchematic = null;
-        data.setTestblockSchematic(null);
-        onChange.run();
+        properties.forEach(property -> property.set(null));
+        store.saveRegionData(this);
     }
 
     public final Map<Flag<?>, Flag.Value<?>> getBackedMap() {
         return flagMap;
+    }
+
+    public final List<Property<Object, Object>> getBackedProperties() {
+        return (List) properties;
     }
 
     public SchematicNode getTestblockSchematic() {
@@ -108,9 +94,8 @@ public abstract class RegionData {
     }
 
     public void setTestblockSchematic(SchematicNode schematic) {
-        testblockSchematic = schematic;
-        data.setTestblockSchematic(schematic == null ? null : schematic.getId());
-        onChange.run();
+        testblockSchematic.set(schematic);
+        store.saveRegionData(this);
     }
 
     @Override
@@ -125,26 +110,18 @@ public abstract class RegionData {
         return st.toString();
     }
 
-    private final class Property<T, K> {
-        private final String field;
-        private final Function<K, T> loader;
-        private final Function<T, K> writer;
+    public final class Property<T, K> {
+        public final String field;
+        public final Function<K, T> loader;
+        public final Function<T, K> writer;
 
         private T value;
 
-        public Property(String field, Function<K, T> loader, Function<T, K> writer) {
+        private Property(String field, Function<K, T> loader, Function<T, K> writer) {
             this.field = field;
             this.loader = loader;
             this.writer = writer;
             properties.add(this);
-        }
-
-        public void load() {
-            if (flagData.containsKey(field)) {
-                value = loader.apply(flagData.getPlainValue(field));
-            } else {
-                value = null;
-            }
         }
 
         public T get() {
@@ -153,11 +130,6 @@ public abstract class RegionData {
 
         public void set(T value) {
             this.value = value;
-            if (value == null) {
-                flagData.remove(field);
-            } else {
-                flagData.put(field, writer.apply(value));
-            }
         }
 
         @Override

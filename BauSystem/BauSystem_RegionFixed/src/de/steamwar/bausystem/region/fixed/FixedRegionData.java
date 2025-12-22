@@ -20,6 +20,7 @@
 package de.steamwar.bausystem.region.fixed;
 
 import de.steamwar.bausystem.region.RegionData;
+import de.steamwar.bausystem.region.RegionDataStore;
 import de.steamwar.bausystem.region.RegionFlagPolicy;
 import de.steamwar.bausystem.region.flags.Flag;
 import de.steamwar.bausystem.worlddata.WorldData;
@@ -27,8 +28,8 @@ import lombok.NonNull;
 
 public class FixedRegionData extends RegionData {
 
-    public FixedRegionData(WorldData.RegionEntry data, Runnable onChange) {
-        super(data, onChange);
+    public FixedRegionData(RegionDataStore store) {
+        super(store);
     }
 
     @Override
