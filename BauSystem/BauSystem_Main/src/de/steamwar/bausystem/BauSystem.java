@@ -154,32 +154,13 @@ public class BauSystem extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onCRIUSleep(CRIUSleepEvent event) {
-        RegionSystem.INSTANCE.save();
     }
 
     @Override
     public void onDisable() {
-        // onEnable may have failed part way, so a failing step must not skip the ones after it.
-        if (linker != null) {
-            runDisableStep("unlink", () -> linker.unlink());
-        }
-        if (regionsLoaded) {
-            runDisableStep("save the regions", () -> RegionSystem.INSTANCE.save());
-        }
-        runDisableStep("save the configs", () -> ConfigStore.saveAll());
-        // Later writes must not load classes from the closed plugin class loader
-        if (System.err == stderr) {
-            System.setErr(originalStderr);
-        }
-        stderrLogger.logFinished(true);
-    }
-
-    private void runDisableStep(String step, Runnable runnable) {
-        try {
-            runnable.run();
-        } catch (Exception | LinkageError e) {
-            getLogger().log(Level.SEVERE, "Could not " + step + " while disabling", e);
-        }
+        linker.unlink();
+        WorldData.write();
+        Config.getInstance().saveAll();
     }
 
     private <T extends CommandSender> AbstractValidator<T, ?> validator(Permission permission) {
