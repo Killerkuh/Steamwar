@@ -140,15 +140,15 @@ public class FixedRegion implements Region {
         }
 
         @Override
-        public void saveRegion() {
+        public void save() {
         }
 
         @Override
-        public void loadRegion(RegionData regionData) {
+        public void load(RegionData regionData) {
         }
 
         @Override
-        public void deleteRegion() {
+        public void delete() {
             file.delete();
         }
     }
@@ -390,12 +390,12 @@ public class FixedRegion implements Region {
     }
 
     @Override
-    public void saveRegion() {
+    public void save() {
         FixedRegionDataUtils.saveRegionData(name, flagStorage);
     }
 
     @Override
-    public void loadRegion(RegionData regionData) {
+    public void load(RegionData regionData) {
         FixedRegionDataUtils.loadRegionData(name, flagStorage);
     }
 }
