@@ -177,7 +177,7 @@ public class FixedRegion implements Region {
             }
 
             @Override
-            public void place(Location location, PasteBuilder pasteBuilder, boolean extension) {
+            public void place(PasteBuilder pasteBuilder, boolean extension) {
                 pasteBuilder.with(PasteBuilder.ClipboardProvider.file(prototype.getSkinMap().get(skin).getSchematicFile()))
                         .reset(extension)
                         .minPoint(getMinPoint(extension))
@@ -225,7 +225,7 @@ public class FixedRegion implements Region {
                 }
 
                 @Override
-                public void place(Location location, PasteBuilder pasteBuilder, boolean extension) {
+                public void place(PasteBuilder pasteBuilder, boolean extension) {
                     pasteBuilder.with(PasteBuilder.ClipboardProvider.file(prototype.getSkinMap().get(skin).getBuildSchematicFile()))
                             .reset(extension)
                             .minPoint(getMinPoint(extension))
@@ -274,7 +274,7 @@ public class FixedRegion implements Region {
                 }
 
                 @Override
-                public void place(Location location, PasteBuilder pasteBuilder, boolean extension) {
+                public void place(PasteBuilder pasteBuilder, boolean extension) {
                     pasteBuilder.with(PasteBuilder.ClipboardProvider.file(prototype.getSkinMap().get(skin).getTestblockSchematicFile()))
                             .reset(extension)
                             .minPoint(getMinPoint(extension))
