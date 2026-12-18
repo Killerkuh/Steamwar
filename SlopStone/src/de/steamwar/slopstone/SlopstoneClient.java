@@ -42,7 +42,7 @@ import java.util.logging.Level;
  */
 public final class SlopstoneClient {
 
-    private static final UnixDomainSocketAddress ADDRESS = UnixDomainSocketAddress.of(System.getProperty("slopstone.socket", "/run/slopstone/slopstone.sock"));
+    private static final UnixDomainSocketAddress ADDRESS = UnixDomainSocketAddress.of(System.getProperty("slopstone.socket", "/run/slopstone/" + Bukkit.getMinecraftVersion() + ".sock"));
 
     private static final int OP_SUBMIT = 1;
     private static final int OP_STATUS = 2;
