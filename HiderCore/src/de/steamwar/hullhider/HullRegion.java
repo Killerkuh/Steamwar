@@ -74,10 +74,22 @@ public final class HullRegion {
     }
 
     /**
-     * @return the index of the block within a bitset of {@link #volume()} bits, only valid for contained blocks
+     * @return the index of the block within a bitset of {@link #volume()} bits, only valid for contained blocks (x-major, matches {@link #forEach(BlockConsumer)})
      */
     public int toIndex(int x, int y, int z) {
-        return ((y - minY) * getSizeZ() + (z - minZ)) * getSizeX() + (x - minX);
+        return ((x - minX) * getSizeY() + (y - minY)) * getSizeZ() + (z - minZ);
+    }
+
+    public int indexX(int index) {
+        return minX + index / (getSizeY() * getSizeZ());
+    }
+
+    public int indexY(int index) {
+        return minY + (index / getSizeZ()) % getSizeY();
+    }
+
+    public int indexZ(int index) {
+        return minZ + index % getSizeZ();
     }
 
     public void forEach(BlockConsumer executor) {

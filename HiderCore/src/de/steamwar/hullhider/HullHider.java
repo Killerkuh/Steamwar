@@ -19,6 +19,7 @@
 
 package de.steamwar.hullhider;
 
+import com.destroystokyo.paper.event.server.ServerTickEndEvent;
 import de.steamwar.entity.REntity;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -76,6 +77,14 @@ public class HullHider<K> implements Listener {
             if (!hull.isViewer(player)) {
                 hull.resendChunks(player);
             }
+        }
+        hull.close();
+    }
+
+    /** Frees solvers of all hulls (e.g. on plugin disable). */
+    public void close() {
+        for (Hull hull : hullMap.values()) {
+            hull.close();
         }
     }
 
@@ -194,12 +203,11 @@ public class HullHider<K> implements Listener {
         }
     }
 
-    /**
-     * Has to be called every tick after the entities have been checked.
-     */
-    public void sendUncoveredBlocks() {
+    /** Sends uncovered blocks from finished updates and starts the next async update per hull. */
+    @EventHandler
+    public void onTickEnd(ServerTickEndEvent e) {
         for (Hull hull : hulls) {
-            hull.sendUncoveredBlocks();
+            hull.onTickEnd();
         }
     }
 

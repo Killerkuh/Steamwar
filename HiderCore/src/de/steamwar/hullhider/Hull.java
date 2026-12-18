@@ -25,20 +25,23 @@ import de.steamwar.core.CraftbukkitWrapper;
 import de.steamwar.core.ProtocolWrapper;
 import de.steamwar.entity.REntity;
 import de.steamwar.techhider.ObfuscationConfig;
+import de.steamwar.visibility.Faces;
+import de.steamwar.visibility.OcclusionGrid;
+import de.steamwar.visibility.OcclusionModel;
+import de.steamwar.visibility.RaySolver;
+import de.steamwar.visibility.SolverType;
+import de.steamwar.visibility.VisibilitySolver;
+import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
+import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.shorts.Short2ObjectArrayMap;
-import lombok.AllArgsConstructor;
 import lombok.Getter;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
 import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundSectionBlocksUpdatePacket;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.EmptyBlockGetter;
-import net.minecraft.world.level.block.DoorBlock;
-import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.shapes.VoxelShape;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.GameMode;
@@ -46,40 +49,60 @@ import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
-import org.bukkit.craftbukkit.CraftWorld;
 import org.bukkit.craftbukkit.block.data.CraftBlockData;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 
-import java.util.*;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.BiConsumer;
-import java.util.function.Consumer;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.logging.Level;
-import java.util.stream.IntStream;
 
+/**
+ * Hides the inside of a region from the players who may not view it: only the blocks a {@link VisibilitySolver} finds visible
+ * from outside are sent as they are, entities inside the hidden part are not sent at all.
+ */
 public class Hull {
 
-    private static final IntVector[] NO_BRANCHES = new IntVector[0];
-    private static final int ALL_FACES = 0b111111;
-    private static final byte UNKNOWN_FACES = -1;
+    // Solver updates run here, so a slow solver never delays the server tick. Idle threads end after a minute.
+    private static final ExecutorService SOLVER_THREADS = Executors.newCachedThreadPool(runnable -> {
+        Thread thread = new Thread(runnable, "HullHider-Solver");
+        thread.setDaemon(true);
+        return thread;
+    });
+
+    private enum State {
+        /** Everything hidden, until the hull is initialised */
+        HIDDEN,
+        /** Everything visible */
+        VISIBLE,
+        /** The solver decides */
+        SOLVED
+    }
 
     private final Plugin plugin;
     private final World world;
     @Getter
     private final HullRegion region;
     private final boolean groundVisible;
-    private final ObfuscationConfig obfuscation;
-    private final IntVector[] directions;
+    private final OcclusionModel occlusion;
+    // Owned by the update running on a solver thread, only touched on the main thread while no update runs
+    private final OcclusionGrid grid;
+    // Read on netty threads, replaced if the solver fails
+    private volatile VisibilitySolver solver;
+    // Read on netty threads
+    private volatile State state = State.HIDDEN;
 
-    private final byte[] fullFaces; // The faces of each block that are fully covered, see face()
-    private byte[] fullFacesByState; // Cache, per hull as the hidden blocks differ
-    private final BitSet visibility;
-    private final HashMap<IntVector, BitSet> visibilityDirections = new HashMap<>(); // The blocks the rays of each direction got inside
-    private final HashMap<IntVector, IntVector[]> branches = new HashMap<>(); // The diagonal directions a ray along a single axis branches into
-    private final StepBeside[] stepsBeside; // The steps that can lead into or past a block, see uncoverBeside()
-    private final HashSet<IntVector> uncoveredSurface = new HashSet<>();
+    // Main thread only: the faces of the blocks changed since the last update started, ANDed per block
+    private final Int2IntOpenHashMap pending = new Int2IntOpenHashMap();
+    private CompletableFuture<IntArrayList> update; // The running or finished update, null if none
+    private int generation; // Increased by fill and initialize, the results of updates started before are dropped
+    private int updateGeneration;
+    private final IntOpenHashSet uncoveredSurface = new IntOpenHashSet();
 
     private final Viewers viewers;
     // Concurrent as it is read on netty threads, keyed by entity id
@@ -89,79 +112,38 @@ public class Hull {
     /**
      * @param groundVisible whether the bottom layer of the region is uncovered (if the region does not reach the ground)
      * @param obfuscation   the techhider applied to the hull, the blocks it hides occlude as they are replaced by an occluding block
+     * @param solverType    which {@link VisibilitySolver} decides which blocks are visible
      * @param viewers       which players may see the hull contents, a new instance for every hull
      */
-    public Hull(Plugin plugin, World world, HullRegion region, boolean groundVisible, ObfuscationConfig obfuscation, Viewers viewers) {
+    public Hull(Plugin plugin, World world, HullRegion region, boolean groundVisible, ObfuscationConfig obfuscation, SolverType solverType, Viewers viewers) {
         this.plugin = plugin;
         this.world = world;
         this.region = region;
         this.groundVisible = groundVisible;
-        this.obfuscation = obfuscation;
+        this.occlusion = new OcclusionModel(obfuscation);
+        this.grid = new OcclusionGrid(region);
+        this.solver = solverType.create(region, groundVisible);
         this.viewers = viewers;
-        this.fullFaces = new byte[region.volume()];
-        this.visibility = new BitSet(region.volume());
-
-        directions = IntStream.range(0, 27)
-                .mapToObj(v -> new IntVector(v % 3 - 1, (v / 3) % 3 - 1, v / 9 - 1))
-                .toArray(IntVector[]::new);
-
-        for (IntVector direction : directions) {
-            visibilityDirections.put(direction, new BitSet(region.volume()));
-            branches.put(direction, direction.sqLength() == 1
-                    ? Arrays.stream(directions).filter(v -> v.sqLength() >= 2 && dot(v, direction) == 1).toArray(IntVector[]::new)
-                    : NO_BRANCHES);
-        }
-        stepsBeside = computeStepsBeside();
     }
 
-    /**
-     * @return the bit of the face of a block in the single-axis direction
-     */
-    private static int face(int dx, int dy, int dz) {
-        if (dx != 0) return dx > 0 ? 1 : 1 << 1;
-        if (dy != 0) return dy > 0 ? 1 << 2 : 1 << 3;
-        return dz > 0 ? 1 << 4 : 1 << 5;
+    public String getSolverName() {
+        return solver.getClass().getSimpleName();
     }
 
-    private int fullFacesOf(BlockState state) {
-        if (fullFacesByState == null) {
-            fullFacesByState = new byte[net.minecraft.world.level.block.Block.BLOCK_STATE_REGISTRY.size()];
-            Arrays.fill(fullFacesByState, UNKNOWN_FACES);
-        }
-
-        int id = net.minecraft.world.level.block.Block.getId(state);
-        if (fullFacesByState[id] == UNKNOWN_FACES) {
-            fullFacesByState[id] = (byte) computeFullFaces(state);
-        }
-        return fullFacesByState[id];
+    private boolean isVisible(int index) {
+        return switch (state) {
+            case HIDDEN -> false;
+            case VISIBLE -> true;
+            case SOLVED -> solver.isVisible(index);
+        };
     }
 
-    // The faces that hide what is behind them, mostly as the client culls them
-    private int computeFullFaces(BlockState state) {
-        // Hidden blocks are replaced by an occluding block, the same decision as the techhider's
-        if (obfuscation.hidesBlock(state.getBlock()) || obfuscation.hidesBlockState(state)) return ALL_FACES;
-
-        VoxelShape shape;
-        if (state.canOcclude()) {
-            shape = state.getOcclusionShape();
-        } else if (state.getBlock() instanceof DoorBlock || state.getBlock() instanceof TrapDoorBlock) {
-            // Their panel covers a face, although the client does not cull the faces behind them
-            shape = state.getShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
-        } else {
-            return 0;
-        }
-
-        int faces = 0;
-        for (Direction direction : Direction.values()) {
-            if (net.minecraft.world.level.block.Block.isFaceFull(shape, direction)) {
-                faces |= face(direction.getStepX(), direction.getStepY(), direction.getStepZ());
-            }
-        }
-        return faces;
+    private boolean isVisible(Location location) {
+        return isVisible(region.toIndex(location.getBlockX(), location.getBlockY(), location.getBlockZ()));
     }
 
     public boolean isBlockHidden(Player player, int x, int y, int z) {
-        return region.contains(x, y, z) && !isViewer(player) && !visibility.get(region.toIndex(x, y, z));
+        return region.contains(x, y, z) && !isViewer(player) && !isVisible(region.toIndex(x, y, z));
     }
 
     public boolean isEntityHidden(Player player, int entityId) {
@@ -215,7 +197,7 @@ public class Hull {
 
     public void checkEntity(Entity entity) {
         Location location = entity.getLocation();
-        if (region.contains(location) && !visibility.get(new IntVector(location).toId(region))) {
+        if (region.contains(location) && !isVisible(location)) {
             if (entities.put(entity.getEntityId(), entity) == null) {
                 for (Player player : Bukkit.getOnlinePlayers()) {
                     if (!isViewer(player) && !player.equals(entity)) untrackEntity(player, entity);
@@ -252,7 +234,7 @@ public class Hull {
 
     public void checkREntity(REntity entity) {
         Location location = new Location(world, entity.getX(), entity.getY(), entity.getZ());
-        if (region.contains(location) && !visibility.get(new IntVector(location).toId(region))) {
+        if (region.contains(location) && !isVisible(location)) {
             if (rentities.add(entity)) entity.hide(true);
         } else {
             if (rentities.remove(entity)) entity.hide(false);
@@ -295,340 +277,192 @@ public class Hull {
         });
     }
 
-    public void fill(boolean visible) {
-        visibility.set(0, visibility.size(), visible);
-        Arrays.fill(fullFaces, (byte) (visible ? 0 : ALL_FACES));
-        uncoveredSurface.clear();
-        for (BitSet directionalVisibility : visibilityDirections.values()) {
-            directionalVisibility.set(0, directionalVisibility.size(), visible);
-        }
+    /** Frees the solver; the hull must not be used afterwards. */
+    public void close() {
+        awaitUpdate();
+        solver.close();
     }
 
-    public void initialize() {
-        visibility.clear();
-        uncoveredSurface.clear();
-        for (BitSet directionalVisibility : visibilityDirections.values()) {
-            directionalVisibility.clear();
+    /** Waits for any in-flight update so grid/solver are idle on the main thread; drops its result. */
+    private void awaitUpdate() {
+        if (update == null) return;
+
+        try {
+            update.join();
+        } catch (RuntimeException e) {
+            // Already logged by the update
         }
+        update = null;
+    }
+
+    /**
+     * Shows or hides everything until the next {@link #initialize()}, block changes are ignored meanwhile.
+     */
+    public void fill(boolean visible) {
+        state = visible ? State.VISIBLE : State.HIDDEN;
+        // A running update finishes on its own, initialize waits for it before touching the grid
+        generation++;
+        pending.clear();
+        uncoveredSurface.clear();
+    }
+
+    /**
+     * Reads the region from the world and solves which blocks are visible.
+     */
+    public void initialize() {
+        awaitUpdate();
+        generation++;
+        pending.clear();
+        uncoveredSurface.clear();
 
         long start = System.currentTimeMillis();
-        ServerLevel level = ((CraftWorld) world).getHandle();
-        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        region.forEach((x, y, z) -> fullFaces[region.toIndex(x, y, z)] = (byte) fullFacesOf(level.getBlockState(pos.set(x, y, z))));
-        forEachBorder((root, direction) -> startRay(new NullList<>(), root, direction));
-        plugin.getLogger().log(Level.INFO, () -> "[HullHider] initialisation finished: " + (System.currentTimeMillis() - start) + " ms, visible blocks: " + visibility.cardinality());
+        grid.read(world, occlusion);
+        try {
+            solver.solve(grid, null);
+        } catch (RuntimeException | LinkageError e) {
+            plugin.getLogger().log(Level.SEVERE, e, () -> "[HullHider] " + getSolverName() + " failed for " + region + ", using the RaySolver instead");
+            // Solved before it is published, netty threads keep reading the old solver until then
+            VisibilitySolver failed = solver;
+            VisibilitySolver fallback = new RaySolver(region, groundVisible);
+            fallback.solve(grid, null);
+            solver = fallback;
+            try {
+                failed.close();
+            } catch (RuntimeException | LinkageError closeError) {
+                plugin.getLogger().log(Level.WARNING, closeError, () -> "[HullHider] could not free the failed solver");
+            }
+        }
+        state = State.SOLVED;
+        plugin.getLogger().log(Level.INFO, () -> "[HullHider] initialisation finished (" + getSolverName() + "): " + (System.currentTimeMillis() - start) + " ms, visible blocks: " + solver.visibleCount());
     }
 
+    /** Queues face openings for the next {@link #onTickEnd()} update. */
     public void updateBlockVisibility(Block b, BlockData changedData) {
-        IntVector root = new IntVector(b.getX(), b.getY(), b.getZ());
-        if (root.notInRegion(region)) return;   
+        if (state != State.SOLVED || !region.contains(b.getX(), b.getY(), b.getZ())) return;
 
-        int id = root.toId(region);
+        int faces = occlusion.faces(((CraftBlockData) changedData).getState());
         // Faces only open up, the hull never hides anything again
-        int faces = fullFaces[id] & fullFacesOf(((CraftBlockData) changedData).getState());
-        if (faces == fullFaces[id]) return;
-        fullFaces[id] = (byte) faces;
+        if (faces == Faces.ALL) return;
 
-        List<IntVector> uncovered = new ArrayList<>();
-        // Rays inside the block that could not leave it
-        for (Map.Entry<IntVector, BitSet> directionalVisibility : visibilityDirections.entrySet()) {
-            if (directionalVisibility.getValue().get(id)) {
-                directionalVisibility.getValue().clear(id);
-                uncoverBlocks(uncovered, root, directionalVisibility.getKey());
-            }
-        }
-        // Rays that could not get into the block or past it
-        uncoverBeside(uncovered, root);
-        forEachBorderStart(root, direction -> startRay(uncovered, root, direction));
-
-        uncoveredSurface.addAll(uncovered);
-        uncoveredSurface.remove(root);
+        int id = region.toIndex(b.getX(), b.getY(), b.getZ());
+        pending.put(id, pending.getOrDefault(id, Faces.ALL) & faces);
     }
 
     /**
-     * Continues the rays inside the blocks in front of the block, or of which a diagonal ray moves past the block.
+     * Main-thread tick-end hook: sends blocks uncovered by the finished async update,
+     * then launches the next update for any pending face openings.
      */
-    private void uncoverBeside(List<IntVector> uncovered, IntVector root) {
-        for (StepBeside step : stepsBeside) {
-            int x = root.x - step.part.x;
-            int y = root.y - step.part.y;
-            int z = root.z - step.part.z;
-            if (!region.contains(x, y, z)) continue;
+    public void onTickEnd() {
+        if (update != null) {
+            if (!update.isDone()) return;
 
-            int id = region.toIndex(x, y, z);
-            for (BitSet ray : step.rays) {
-                if (ray.get(id)) {
-                    uncoverNext(uncovered, new IntVector(x, y, z), step.direction, step.directionalVisibility, step.branchDirections);
-                    break;
-                }
+            CompletableFuture<IntArrayList> finished = update;
+            update = null;
+            if (finished.isCompletedExceptionally()) {
+                recover();
+                return;
             }
+            if (updateGeneration == generation) uncoveredSurface.addAll(finished.join());
+        }
+        sendUncoveredBlocks();
+
+        if (state != State.SOLVED || pending.isEmpty()) return;
+
+        int[] ids = pending.keySet().toIntArray();
+        int[] faces = new int[ids.length];
+        for (int i = 0; i < ids.length; i++) {
+            faces[i] = pending.get(ids[i]);
+        }
+        pending.clear();
+
+        VisibilitySolver updated = solver;
+        updateGeneration = generation;
+        update = CompletableFuture.supplyAsync(() -> {
+            IntArrayList opened = new IntArrayList();
+            for (int i = 0; i < ids.length; i++) {
+                if (grid.open(ids[i], faces[i])) opened.add(ids[i]);
+            }
+
+            // The changed blocks themselves are uncovered as well if they become visible: their block change was already
+            // sent obfuscated, as the solver lags behind the world
+            IntArrayList uncovered = new IntArrayList();
+            if (!opened.isEmpty()) updated.update(grid, opened.toIntArray(), uncovered::add);
+            return uncovered;
+        }, SOLVER_THREADS).whenComplete((uncovered, e) -> {
+            if (e != null) plugin.getLogger().log(Level.SEVERE, e, () -> "[HullHider] " + updated.getClass().getSimpleName() + " update failed for " + region);
+        });
+    }
+
+    /** Re-solves from scratch with {@link RaySolver} after an update failure. */
+    private void recover() {
+        if (state != State.SOLVED) return;
+
+        if (solver instanceof RaySolver) {
+            initialize();
+        } else {
+            awaitUpdate();
+            generation++;
+            pending.clear();
+            uncoveredSurface.clear();
+
+            long start = System.currentTimeMillis();
+            grid.read(world, occlusion);
+            // Solved before it is published, netty threads keep reading the old solver until then
+            VisibilitySolver fallback = new RaySolver(region, groundVisible);
+            fallback.solve(grid, null);
+            VisibilitySolver failed = solver;
+            solver = fallback;
+            try {
+                failed.close();
+            } catch (RuntimeException | LinkageError closeError) {
+                plugin.getLogger().log(Level.WARNING, closeError, () -> "[HullHider] could not free the failed solver");
+            }
+            state = State.SOLVED;
+            plugin.getLogger().log(Level.INFO, () -> "[HullHider] recovery finished (" + getSolverName() + "): " + (System.currentTimeMillis() - start) + " ms, visible blocks: " + solver.visibleCount());
+        }
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            if (!isViewer(player)) resendChunks(player);
         }
     }
 
     /**
-     * The block lies in front of or beside the start of a step if it is the start moved along some or all axes of the direction.
-     * The rays of the direction and the rays along a single axis branching into it take the step.
+     * Sends the blocks that became visible.
      */
-    private StepBeside[] computeStepsBeside() {
-        List<StepBeside> steps = new ArrayList<>();
-        for (IntVector direction : directions) {
-            if (direction.sqLength() == 0) continue;
+    private void sendUncoveredBlocks() {
+        if (uncoveredSurface.isEmpty()) return;
 
-            BitSet[] rays = Arrays.stream(directions)
-                    .filter(ray -> ray.equals(direction) || ray.sqLength() == 1 && direction.sqLength() > 1 && dot(ray, direction) == 1)
-                    .map(visibilityDirections::get)
-                    .toArray(BitSet[]::new);
-            for (IntVector part : directions) {
-                if (part.sqLength() > 0 && isPartOf(part, direction)) {
-                    steps.add(new StepBeside(direction, part, visibilityDirections.get(direction), branches.get(direction), rays));
-                }
-            }
-        }
-        return steps.toArray(new StepBeside[0]);
-    }
-
-    private record StepBeside(IntVector direction, IntVector part, BitSet directionalVisibility, IntVector[] branchDirections, BitSet[] rays) {
-    }
-
-    private static boolean isPartOf(IntVector part, IntVector direction) {
-        return (part.x == 0 || part.x == direction.x)
-                && (part.y == 0 || part.y == direction.y)
-                && (part.z == 0 || part.z == direction.z);
-    }
-
-    private static int dot(IntVector a, IntVector b) {
-        return a.x * b.x + a.y * b.y + a.z * b.z;
-    }
-
-    public void sendUncoveredBlocks() {
-        Map<IntVector, List<IntVector>> sectionWise = new HashMap<>();
-
-        for (IntVector uncovered : uncoveredSurface) {
-            sectionWise.computeIfAbsent(new IntVector(uncovered.x >> 4, uncovered.y >> 4, uncovered.z >> 4), section -> new ArrayList<>()).add(uncovered);
-        }
+        Long2ObjectOpenHashMap<IntArrayList> sectionWise = new Long2ObjectOpenHashMap<>();
+        uncoveredSurface.forEach(index -> sectionWise.computeIfAbsent(
+                SectionPos.asLong(region.indexX(index) >> 4, region.indexY(index) >> 4, region.indexZ(index) >> 4),
+                section -> new IntArrayList()
+        ).add(index));
         uncoveredSurface.clear();
 
-        for (Map.Entry<IntVector, List<IntVector>> entry : sectionWise.entrySet()) {
+        for (IntArrayList changes : sectionWise.values()) {
             Object result;
-            List<IntVector> changes = entry.getValue();
-            Object[] blockdata = new Object[changes.size()];
+            BlockState[] blockdata = new BlockState[changes.size()];
             for (int i = 0; i < blockdata.length; i++) {
-                IntVector change = changes.get(i);
-                blockdata[i] = ((CraftBlockData) world.getBlockData(change.getX(), change.getY(), change.getZ())).getState();
+                int change = changes.getInt(i);
+                blockdata[i] = ((CraftBlockData) world.getBlockData(region.indexX(change), region.indexY(change), region.indexZ(change))).getState();
             }
 
             if (changes.size() > 1) {
-                IntVector section = changes.get(0);
-                section = new IntVector(section.getX() >> 4, section.getY() >> 4, section.getZ() >> 4);
-                int xOffset = 16 * section.getX();
-                int yOffset = 16 * section.getY();
-                int zOffset = 16 * section.getZ();
+                int first = changes.getInt(0);
+                SectionPos section = SectionPos.of(region.indexX(first) >> 4, region.indexY(first) >> 4, region.indexZ(first) >> 4);
 
                 short[] pos = new short[changes.size()];
                 for (int i = 0; i < changes.size(); i++) {
-                    IntVector change = changes.get(i);
-
-                    pos[i] = (short) (((change.getX() - xOffset) << 8) + ((change.getZ() - zOffset) << 4) + (change.getY() - yOffset));
+                    int change = changes.getInt(i);
+                    pos[i] = SectionPos.sectionRelativePos(new BlockPos(region.indexX(change), region.indexY(change), region.indexZ(change)));
                 }
 
-                result = new ClientboundSectionBlocksUpdatePacket(SectionPos.of(section.getX(), section.getY(), section.getZ()), new Short2ObjectArrayMap<>(pos, blockdata, blockdata.length));
+                result = new ClientboundSectionBlocksUpdatePacket(section, new Short2ObjectArrayMap<>(pos, blockdata, blockdata.length));
             } else {
-                IntVector pos = changes.get(0);
-                result = new ClientboundBlockUpdatePacket(new BlockPos(pos.getX(), pos.getY(), pos.getZ()), (BlockState) blockdata[0]);
+                int change = changes.getInt(0);
+                result = new ClientboundBlockUpdatePacket(new BlockPos(region.indexX(change), region.indexY(change), region.indexZ(change)), blockdata[0]);
             }
             Object packet = result;
             Bukkit.getOnlinePlayers().stream().filter(player -> !isViewer(player)).forEach(player -> TinyProtocol.instance.sendPacket(player, packet));
-        }
-    }
-
-    // The rays forEachBorder starts at the block
-    private void forEachBorderStart(IntVector block, Consumer<IntVector> f) {
-        if (groundVisible && block.y == region.getMinY()) f.accept(new IntVector(0, 1, 0));
-        if (block.y == region.getMaxY() - 1) f.accept(new IntVector(0, -1, 0));
-        if (block.z == region.getMinZ()) f.accept(new IntVector(0, 0, 1));
-        if (block.z == region.getMaxZ() - 1) f.accept(new IntVector(0, 0, -1));
-        if (block.x == region.getMinX()) f.accept(new IntVector(1, 0, 0));
-        if (block.x == region.getMaxX() - 1) f.accept(new IntVector(-1, 0, 0));
-    }
-
-    private void forEachBorder(BiConsumer<IntVector, IntVector> f) {
-        for (int x = region.getMinX(); x < region.getMaxX(); x++) {
-            for (int z = region.getMinZ(); z < region.getMaxZ(); z++) {
-                if (groundVisible) {
-                    f.accept(new IntVector(x, region.getMinY(), z), new IntVector(0, 1, 0));
-                }
-                f.accept(new IntVector(x, region.getMaxY() - 1, z), new IntVector(0, -1, 0));
-            }
-        }
-
-        for (int x = region.getMinX(); x < region.getMaxX(); x++) {
-            for (int y = region.getMinY(); y < region.getMaxY(); y++) {
-                f.accept(new IntVector(x, y, region.getMinZ()), new IntVector(0, 0, 1));
-                f.accept(new IntVector(x, y, region.getMaxZ() - 1), new IntVector(0, 0, -1));
-            }
-        }
-
-        for (int z = region.getMinZ(); z < region.getMaxZ(); z++) {
-            for (int y = region.getMinY(); y < region.getMaxY(); y++) {
-                f.accept(new IntVector(region.getMinX(), y, z), new IntVector(1, 0, 0));
-                f.accept(new IntVector(region.getMaxX() - 1, y, z), new IntVector(-1, 0, 0));
-            }
-        }
-    }
-
-    /**
-     * Starts a ray at the border of the region, coming from outside.
-     */
-    private void startRay(List<IntVector> uncovered, IntVector block, IntVector direction) {
-        if (faceFull(block.x, block.y, block.z, -direction.x, -direction.y, -direction.z)) {
-            reveal(uncovered, block, block.toId(region));
-        } else {
-            uncoverBlocks(uncovered, block, direction);
-        }
-    }
-
-    private void uncoverBlocks(List<IntVector> uncovered, IntVector block, IntVector direction) {
-        uncoverBlocks(uncovered, block, direction, visibilityDirections.get(direction), branches.get(direction));
-    }
-
-    /**
-     * Continues a ray that got inside the block.
-     */
-    private void uncoverBlocks(List<IntVector> uncovered, IntVector block, IntVector direction, BitSet directionalVisibility, IntVector[] branchDirections) {
-        if (block.notInRegion(region)) return;
-
-        int id = block.toId(region);
-        if (directionalVisibility.get(id)) return;
-        directionalVisibility.set(id);
-        reveal(uncovered, block, id);
-
-        uncoverNext(uncovered, block, direction, directionalVisibility, branchDirections);
-        for (IntVector branchDirection : branchDirections) {
-            uncoverNext(uncovered, block, branchDirection, visibilityDirections.get(branchDirection), NO_BRANCHES);
-        }
-    }
-
-    private void uncoverNext(List<IntVector> uncovered, IntVector block, IntVector direction, BitSet directionalVisibility, IntVector[] branchDirections) {
-        int x = block.x + direction.x;
-        int y = block.y + direction.y;
-        int z = block.z + direction.z;
-        // The cheap checks first: most blocks were already reached from this direction
-        if (!region.contains(x, y, z) || directionalVisibility.get(region.toIndex(x, y, z))) return;
-
-        if (canMove(block.x, block.y, block.z, direction.x, direction.y, direction.z, true)) {
-            uncoverBlocks(uncovered, new IntVector(x, y, z), direction, directionalVisibility, branchDirections);
-            return;
-        }
-
-        // The ray might still reach the face of the next block, mostly it is visible already
-        int id = region.toIndex(x, y, z);
-        if (!visibility.get(id) && canMove(block.x, block.y, block.z, direction.x, direction.y, direction.z, false)) {
-            reveal(uncovered, new IntVector(x, y, z), id);
-        }
-    }
-
-    private void reveal(List<IntVector> uncovered, IntVector block, int id) {
-        if (!visibility.get(id)) {
-            visibility.set(id);
-            uncovered.add(block);
-        }
-    }
-
-    /**
-     * A ray moves along the single axes of its direction one after another, in any order that does not pass a full face.
-     * So a diagonal ray does not pass between blocks that only touch at an edge or corner.
-     *
-     * @param enter whether the ray has to get inside the target block, otherwise reaching its face suffices
-     */
-    private boolean canMove(int x, int y, int z, int dx, int dy, int dz, boolean enter) {
-        if (dx == 0 && dy == 0 && dz == 0) return true;
-
-        // The blocks in between have to be entered
-        return (dx != 0 && canCross(x, y, z, dx, 0, 0, enter || dy != 0 || dz != 0) && canMove(x + dx, y, z, 0, dy, dz, enter))
-                || (dy != 0 && canCross(x, y, z, 0, dy, 0, enter || dx != 0 || dz != 0) && canMove(x, y + dy, z, dx, 0, dz, enter))
-                || (dz != 0 && canCross(x, y, z, 0, 0, dz, enter || dx != 0 || dy != 0) && canMove(x, y, z + dz, dx, dy, 0, enter));
-    }
-
-    /**
-     * @return whether a ray inside the block can leave it to the neighbouring block in the single-axis direction (and enter it)
-     */
-    private boolean canCross(int x, int y, int z, int dx, int dy, int dz, boolean enter) {
-        return !faceFull(x, y, z, dx, dy, dz) && (!enter || !faceFull(x + dx, y + dy, z + dz, -dx, -dy, -dz));
-    }
-
-    private boolean faceFull(int x, int y, int z, int dx, int dy, int dz) {
-        return (fullFaces[region.toIndex(x, y, z)] & face(dx, dy, dz)) != 0;
-    }
-
-
-    @Getter
-    @AllArgsConstructor
-    public static class IntVector {
-        private final int x;
-        private final int y;
-        private final int z;
-
-        public IntVector(Location location) {
-            this.x = location.getBlockX();
-            this.y = location.getBlockY();
-            this.z = location.getBlockZ();
-        }
-
-        public boolean notInRegion(HullRegion region) {
-            return !region.contains(x, y, z);
-        }
-
-        public int toId(HullRegion region) {
-            return region.toIndex(x, y, z);
-        }
-
-        public IntVector add(int x, int y, int z) {
-            return new IntVector(this.x + x, this.y + y, this.z + z);
-        }
-
-        public IntVector add(IntVector v) {
-            return add(v.x, v.y, v.z);
-        }
-
-        public int sqLength() {
-            return x * x + y * y + z * z;
-        }
-
-        @Override
-        public int hashCode() {
-            return y << 24 ^ x << 12 ^ z;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (o == null || this.getClass() != o.getClass()) {
-                return false;
-            }
-
-            IntVector v = (IntVector) o;
-            return x == v.x && y == v.y && z == v.z;
-        }
-
-        @Override
-        public String toString() {
-            return x + "," + y + "," + z;
-        }
-    }
-
-    private static class NullList<E> extends AbstractList<E> {
-        @Override
-        public void add(int index, E element) {
-            // Straight to /dev/null!
-        }
-
-        @Override
-        public E get(int index) {
-            return null;
-        }
-
-        @Override
-        public int size() {
-            return 0;
         }
     }
 }

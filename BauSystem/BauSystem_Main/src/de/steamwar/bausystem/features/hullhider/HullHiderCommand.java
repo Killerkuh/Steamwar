@@ -33,8 +33,8 @@ import de.steamwar.hullhider.HullRegion;
 import de.steamwar.hullhider.Viewers;
 import de.steamwar.linkage.Linked;
 import de.steamwar.linkage.LinkedInstance;
-import de.steamwar.linkage.LinkedTimer;
 import de.steamwar.techhider.ObfuscationConfig;
+import de.steamwar.visibility.SolverType;
 import net.md_5.bungee.api.ChatMessageType;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
@@ -103,7 +103,8 @@ public class HullHiderCommand extends SWCommand implements Listener {
 
             // The techhider of the gamemode is applied as well, its hidden blocks occlude as they are replaced by the obfuscation block
             ObfuscationConfig obfuscation = ObfuscationConfig.of(region.getGameModeConfig().Techhider);
-            Hull hull = new Hull(BauSystem.getInstance(), world(), hullRegion, false, obfuscation, new Viewers.VisibleByDefault());
+            SolverType solverType = SolverType.of(region.getGameModeConfig().Techhider.Solver);
+            Hull hull = new Hull(BauSystem.getInstance(), world(), hullRegion, false, obfuscation, solverType, new Viewers.VisibleByDefault());
             hullHider.addHull(region, hull);
             hulls.put(region, new HiddenHull(hull, obfuscation.getObfuscationState()));
             hidingRules.put(region, HidingRule.of(region.getBuildArea(), obfuscation));
@@ -151,13 +152,6 @@ public class HullHiderCommand extends SWCommand implements Listener {
                 hiddenHulls.add(hiddenHull);
             }
         });
-    }
-
-    @LinkedTimer(delay = 1, period = 1)
-    private void onTick() {
-        if (hidden.isEmpty()) return;
-
-        hullHider.sendUncoveredBlocks();
     }
 
     private World world() {

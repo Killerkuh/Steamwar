@@ -204,6 +204,8 @@ Techhider:
   HiddenBlocks: [ ] # defaults to none if missing
   # The block entity contents that are hidden (here with minecraft:nametag)
   HiddenBlockEntites: [ ] # defaults to none if missing
+  # Which visibility solver the hull hider uses: Hull (the old default) or VoxelVis (a little slower, but more accurate, falls back to Hull if it is not installed)
+  Solver: Hull # defaults to Hull if missing
 
 # The following configuration must be in the world folder/config.yml
 #

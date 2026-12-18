@@ -1140,12 +1140,21 @@ public final class GameModeConfig<M, W> {
          */
         public final Set<String> HiddenBlockEntities;
 
+        /**
+         * Which visibility solver the hull hider uses: "Hull" (the original ray flood) or "VoxelVis" (the native library,
+         * falls back to "Hull" if it is not installed)
+         *
+         * @implSpec {@code Hull} by default
+         */
+        public final String Solver;
+
         private TechhiderConfig(YMLWrapper<M, ?> loader) {
             loaded = loader.canLoad();
             Active = loader.getBoolean("Active", false);
             ObfuscateWith = loader.getMaterial("ObfuscateWith", "end_stone");
             HiddenBlocks = Collections.unmodifiableSet(new HashSet<>(loader.getMaterialList("HiddenBlocks")));
             HiddenBlockEntities = Collections.unmodifiableSet(new HashSet<>(loader.getStringList("HiddenBlockEntities")));
+            Solver = loader.getString("Solver", "Hull");
         }
     }
 

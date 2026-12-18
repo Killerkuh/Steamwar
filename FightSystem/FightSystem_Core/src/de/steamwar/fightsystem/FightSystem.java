@@ -146,6 +146,7 @@ public class FightSystem extends JavaPlugin {
         if (replay != null) {
             replay.close();
         }
+        if (hullHider != null) hullHider.close();
         GlobalRecorder.getInstance().close();
         ClickAnalyzer.close();
         spigotLinker.unlink();

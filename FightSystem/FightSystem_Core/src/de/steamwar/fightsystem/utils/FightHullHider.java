@@ -34,6 +34,7 @@ import de.steamwar.hullhider.Hull;
 import de.steamwar.hullhider.HullHider;
 import de.steamwar.hullhider.Viewers;
 import de.steamwar.techhider.ObfuscationConfig;
+import de.steamwar.visibility.SolverType;
 import lombok.Getter;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
@@ -60,14 +61,22 @@ public class FightHullHider {
     public FightHullHider() {
         if (!TechHiderWrapper.ENABLED) return;
 
+        SolverType solverType = SolverType.of(Config.GameModeConfig.Techhider.Solver);
         Fight.teams().forEach(team -> {
             Region region = team.getSchemRegion();
-            hullHider.addHull(team, new Hull(FightSystem.getPlugin(), Config.world, region.toHullRegion(), region.getMinY() != Config.PlayerRegion.getMinY(), obfuscation, new Viewers.HiddenByDefault()));
+            hullHider.addHull(team, new Hull(FightSystem.getPlugin(), Config.world, region.toHullRegion(), isGroundVisible(region), obfuscation, solverType, new Viewers.HiddenByDefault()));
         });
 
         new StateDependentListener(TechHiderWrapper.ENABLED, FightState.All, new MembershipListener());
         new StateDependentListener(TechHiderWrapper.ENABLED, FightState.Schem, hullHider);
         new StateDependentTask(TechHiderWrapper.ENABLED, FightState.Schem, this::onTick, 0, 1);
+    }
+
+    /**
+     * @return whether the bottom of the region can be seen from below, as it does not reach the ground of the arena
+     */
+    public static boolean isGroundVisible(Region region) {
+        return region.getMinY() != Config.PlayerRegion.getMinY();
     }
 
     public void initialize(FightTeam team) {
@@ -82,6 +91,13 @@ public class FightHullHider {
 
     public void fillAll(boolean visible) {
         hullHider.fillAll(visible);
+    }
+
+    /**
+     * Frees the native solvers, called when the plugin is disabled.
+     */
+    public void close() {
+        hullHider.close();
     }
 
     public void forEachHull(BiConsumer<FightTeam, Hull> consumer) {
@@ -138,7 +154,6 @@ public class FightHullHider {
 
     private void onTick() {
         Recording.iterateOverEntities(Objects::nonNull, hullHider::checkEntity);
-        hullHider.sendUncoveredBlocks();
     }
 
     public void updateREntity(REntity e) {
