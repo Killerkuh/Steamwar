@@ -66,7 +66,7 @@ tasks.register<FightServer>("WarShip21") {
     dependsOn(":FightSystem:shadowJar")
     dependsOn(":KotlinCore:shadowJar")
     template = "WarShip21"
-    worldName = "arenas/Artic"
+    worldName = "arenas/Arctic"
     config = "WarShip21.yml"
     jar = "/jars/paper-1.21.6.jar"
 }
