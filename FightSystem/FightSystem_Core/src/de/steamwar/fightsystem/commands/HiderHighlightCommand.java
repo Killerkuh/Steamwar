@@ -27,9 +27,16 @@ import de.steamwar.fightsystem.Config;
 import de.steamwar.fightsystem.FightSystem;
 import de.steamwar.fightsystem.fight.Fight;
 import de.steamwar.fightsystem.states.FightState;
+import de.steamwar.fightsystem.utils.FightHullHider;
 import de.steamwar.fightsystem.utils.Region;
+import de.steamwar.hullhider.HullRegion;
 import de.steamwar.linkage.Linked;
 import de.steamwar.techhider.ObfuscationConfig;
+import de.steamwar.visibility.OcclusionGrid;
+import de.steamwar.visibility.OcclusionModel;
+import de.steamwar.visibility.SolverType;
+import de.steamwar.visibility.VoxelVisSolver;
+import de.steamwar.visibility.Visibility;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.state.BlockState;
@@ -41,6 +48,8 @@ import org.bukkit.entity.Player;
 import org.bukkit.util.Transformation;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
+
+import java.util.BitSet;
 
 @Linked
 public class HiderHighlightCommand extends FightSWCommand {
@@ -62,34 +71,48 @@ public class HiderHighlightCommand extends FightSWCommand {
             return;
         }
 
-        int highlighted = rebuild();
+        // The ray solver is too coarse to judge a schematic by
+        if (!VoxelVisSolver.isAvailable()) {
+            FightSystem.getMessage().send("HIDERHIGHLIGHT_UNAVAILABLE", player);
+            return;
+        }
+
+        entityServer.getEntities().forEach(REntity::die);
+        // The extension area around the schematic, without the ground below the arena floor
+        Region region = Fight.getBlueTeam().getExtendRegion().intersection(Config.PlayerRegion);
+        HullRegion hullRegion = region.toHullRegion();
+        ObfuscationConfig obfuscation = FightSystem.getHullHider().getObfuscation();
+
+        BitSet targets = hiddenWithoutFullHitbox(hullRegion, obfuscation);
+        // The ones a player outside the region could see glow
+        OcclusionGrid grid = OcclusionGrid.read(Config.world, hullRegion, new OcclusionModel(obfuscation));
+        BitSet visible = Visibility.visibleTargets(SolverType.VOXELVIS, grid, FightHullHider.isGroundVisible(region), targets);
+
+        for (int index = targets.nextSetBit(0); index >= 0; index = targets.nextSetBit(index + 1)) {
+            RBlockDisplay display = new RBlockDisplay(entityServer, new Location(Config.world, hullRegion.indexX(index), hullRegion.indexY(index), hullRegion.indexZ(index)));
+            display.setBlock(HIGHLIGHT);
+            display.setTransform(TRANSFORM);
+            display.setGlowing(visible.get(index));
+        }
+
         entityServer.addPlayer(player);
-        FightSystem.getMessage().send("HIDERHIGHLIGHT_ON", player, highlighted);
+        FightSystem.getMessage().send("HIDERHIGHLIGHT_ON", player, visible.cardinality(), targets.cardinality());
     }
 
-    private int rebuild() {
-        entityServer.getEntities().forEach(REntity::die);
-
-        ObfuscationConfig obfuscation = FightSystem.getHullHider().getObfuscation();
+    /**
+     * @return the indices of the blocks the techhider hides without them having a full hitbox, as they change their shape when hidden
+     */
+    private static BitSet hiddenWithoutFullHitbox(HullRegion region, ObfuscationConfig obfuscation) {
         ServerLevel level = ((CraftWorld) Config.world).getHandle();
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        int highlighted = 0;
+        BitSet targets = new BitSet(region.volume());
 
-        Region region = Fight.getBlueTeam().getSchemRegion();
-        for (int x = region.getMinX(); x < region.getMaxX(); x++) {
-            for (int z = region.getMinZ(); z < region.getMaxZ(); z++) {
-                for (int y = region.getMinY(); y < region.getMaxY(); y++) {
-                    BlockState state = level.getBlockState(pos.set(x, y, z));
-                    if (!obfuscation.hidesBlockState(state)) continue;
-                    if (state.isCollisionShapeFullBlock(level, pos)) continue;
-
-                    RBlockDisplay display = new RBlockDisplay(entityServer, new Location(Config.world, x, y, z));
-                    display.setBlock(HIGHLIGHT);
-                    display.setTransform(TRANSFORM);
-                    highlighted++;
-                }
+        region.forEach((x, y, z) -> {
+            BlockState state = level.getBlockState(pos.set(x, y, z));
+            if (obfuscation.hidesBlockState(state) && !state.isCollisionShapeFullBlock(level, pos)) {
+                targets.set(region.toIndex(x, y, z));
             }
-        }
-        return highlighted;
+        });
+        return targets;
     }
 }
