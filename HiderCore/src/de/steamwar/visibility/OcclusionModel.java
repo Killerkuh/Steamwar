@@ -24,6 +24,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -62,6 +63,8 @@ public final class OcclusionModel {
     private int computeFaces(BlockState state) {
         // Hidden blocks are replaced by an occluding block, the same decision as the techhider's
         if (obfuscation.hidesBlock(state.getBlock()) || obfuscation.hidesBlockState(state)) return Faces.ALL;
+        // Opaque to the eye, although the client does not cull the faces behind it
+        if (state.is(Blocks.POWDER_SNOW)) return Faces.ALL;
 
         VoxelShape shape;
         if (state.canOcclude()) {
