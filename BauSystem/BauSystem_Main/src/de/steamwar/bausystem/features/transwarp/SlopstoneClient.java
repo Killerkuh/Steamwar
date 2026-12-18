@@ -24,6 +24,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.net.StandardProtocolFamily;
 import java.net.UnixDomainSocketAddress;
 import java.nio.channels.Channels;
@@ -52,7 +53,57 @@ final class SlopstoneClient {
     static final int STATE_DONE = 2;
     static final int STATE_FAILED = 3;
 
+    // Whether the last request got an answer. Tab completion reads it on the main thread, which must not wait for the socket.
+    private static volatile boolean reachable;
+
     private SlopstoneClient() {
+    }
+
+    // Gate for CRIU: a checkpoint fails while a connection is open
+    private static final Object GATE = new Object();
+    private static final long PAUSE_WAIT_MILLIS = 2_000;
+    private static boolean paused;
+    private static int active;
+
+    /**
+     * Waits up to two seconds for running requests and holds back new ones until {@link #resume()}. Returns false if
+     * a request is still running, the checkpoint will then fail.
+     */
+    static boolean pause() {
+        synchronized (GATE) {
+            paused = true;
+            long deadline = System.currentTimeMillis() + PAUSE_WAIT_MILLIS;
+            long left;
+            while (active > 0 && (left = deadline - System.currentTimeMillis()) > 0) {
+                try {
+                    GATE.wait(left);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+            return active == 0;
+        }
+    }
+
+    static void resume() {
+        synchronized (GATE) {
+            paused = false;
+            GATE.notifyAll();
+        }
+    }
+
+    static boolean reachable() {
+        return reachable;
+    }
+
+    /** Asks for the status of a job that cannot exist, the answer only updates {@link #reachable()} */
+    static void probe() {
+        try {
+            status(new UUID(0, 0));
+        } catch (IOException e) {
+            // reachable is already updated
+        }
     }
 
     /** queuePosition (1-based) is only set for {@link #STATE_QUEUED}, error only for {@link #STATE_FAILED} */
@@ -116,6 +167,29 @@ final class SlopstoneClient {
 
     /** Sends one frame and reads the answer: the OK response, null for an unknown job */
     private static DataInputStream request(byte[] body) throws IOException {
+        synchronized (GATE) {
+            // A waiting thread holds no socket, so it does not block the checkpoint and continues after restore
+            while (paused) {
+                try {
+                    GATE.wait();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new InterruptedIOException("Interrupted while paused for a checkpoint");
+                }
+            }
+            active++;
+        }
+        try {
+            return exchange(body);
+        } finally {
+            synchronized (GATE) {
+                active--;
+                GATE.notifyAll();
+            }
+        }
+    }
+
+    private static DataInputStream exchange(byte[] body) throws IOException {
         byte[] responseBody;
         try (SocketChannel channel = SocketChannel.open(StandardProtocolFamily.UNIX)) {
             channel.connect(ADDRESS);
@@ -129,7 +203,11 @@ final class SlopstoneClient {
             if (length < 1) throw new IOException("Invalid response length " + length);
             responseBody = in.readNBytes(length);
             if (responseBody.length != length) throw new IOException("Response ended early");
+        } catch (IOException e) {
+            reachable = false;
+            throw e;
         }
+        reachable = true;
 
         DataInputStream response = new DataInputStream(new ByteArrayInputStream(responseBody));
         int code = response.readUnsignedByte();

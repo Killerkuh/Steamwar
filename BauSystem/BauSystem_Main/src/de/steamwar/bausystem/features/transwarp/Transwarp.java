@@ -20,6 +20,7 @@
 package de.steamwar.bausystem.features.transwarp;
 
 import de.steamwar.bausystem.BauSystem;
+import de.steamwar.bausystem.Permission;
 import de.steamwar.bausystem.features.tpslimit.TPSSystem;
 import de.steamwar.bausystem.region.Point;
 import de.steamwar.bausystem.region.Region;
@@ -29,6 +30,9 @@ import de.steamwar.command.AbstractSWCommand;
 import de.steamwar.command.PreviousArguments;
 import de.steamwar.command.SWCommand;
 import de.steamwar.command.TypeMapper;
+import de.steamwar.command.TypeValidator;
+import de.steamwar.core.CRIUSleepEvent;
+import de.steamwar.core.CRIUWakeupEvent;
 import de.steamwar.linkage.Linked;
 import de.steamwar.linkage.api.Disable;
 import de.steamwar.linkage.api.Enable;
@@ -42,6 +46,8 @@ import org.bukkit.boss.BarColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.craftbukkit.CraftWorld;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
 import org.bukkit.scheduler.BukkitTask;
 
 import java.io.IOException;
@@ -51,6 +57,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import java.util.logging.Level;
 
@@ -60,7 +67,7 @@ import java.util.logging.Level;
  */
 @Linked
 @AbstractSWCommand.PartOf(TPSSystem.TickBaseCommand.class)
-public class Transwarp extends SWCommand implements Enable, Disable {
+public class Transwarp extends SWCommand implements Enable, Disable, Listener {
 
     private static final String BOSSBAR = "Transwarp";
 
@@ -94,10 +101,16 @@ public class Transwarp extends SWCommand implements Enable, Disable {
     // One job per region, by region id. Only touched on the main thread.
     private final Map<UUID, Job> jobs = new HashMap<>();
     private static final long POLL_INTERVAL_NANOS = 500_000_000L;
+    private static final long PROBE_INTERVAL_NANOS = 5_000_000_000L;
+    // Keeps a typo from occupying a worker for hours
+    private static final long MAX_TICKS = 10_000_000L;
 
     private BukkitTask pollTask;
     // Polls by real time: the timer runs every tick, so polling every n ticks would go faster on high TPS
     private long lastPoll = System.nanoTime();
+    private long lastProbe = System.nanoTime() - PROBE_INTERVAL_NANOS;
+    // Only one probe at a time, so a hanging service does not pile up threads
+    private final AtomicBoolean probing = new AtomicBoolean();
 
     public Transwarp() {
         super("");
@@ -107,6 +120,13 @@ public class Transwarp extends SWCommand implements Enable, Disable {
     public void enable() {
         pollTask = Bukkit.getScheduler().runTaskTimer(BauSystem.getInstance(), () -> {
             long now = System.nanoTime();
+            if (now - lastProbe >= PROBE_INTERVAL_NANOS && probing.compareAndSet(false, true)) {
+                lastProbe = now;
+                Bukkit.getScheduler().runTaskAsynchronously(BauSystem.getInstance(), () -> {
+                    SlopstoneClient.probe();
+                    probing.set(false);
+                });
+            }
             if (now - lastPoll < POLL_INTERVAL_NANOS) return;
             lastPoll = now;
             poll();
@@ -120,8 +140,23 @@ public class Transwarp extends SWCommand implements Enable, Disable {
         jobs.clear();
     }
 
+    // Runs on the main thread right before the checkpoint, so no new request can start from here until the wakeup
+    @EventHandler
+    public void onSleep(CRIUSleepEvent event) {
+        if (!SlopstoneClient.pause()) Bukkit.getLogger().warning("A SlopStone request is still running, the checkpoint will fail");
+    }
+
+    @EventHandler
+    public void onWakeup(CRIUWakeupEvent event) {
+        SlopstoneClient.resume();
+    }
+
     @Register(value = "transwarp", description = "TICK_TRANSWARP_HELP")
-    public void submit(@Validator Player player, @Mapper("transwarpTicks") long ticks) {
+    public void submit(@Validator("transwarp") Player player, @Mapper("transwarpTicks") long ticks) {
+        if (ticks > MAX_TICKS) {
+            BauSystem.MESSAGE.send("TRANSWARP_TOO_MANY_TICKS", player, formatTicks(MAX_TICKS));
+            return;
+        }
         Region region = Region.getRegion(player.getLocation());
         if (region.getType().isGlobal() || region.getArea().isEmpty()) {
             BauSystem.MESSAGE.send("TRANSWARP_GLOBAL_REGION", player);
@@ -163,14 +198,14 @@ public class Transwarp extends SWCommand implements Enable, Disable {
     }
 
     @Register(value = {"transwarp", "load"}, description = "TICK_TRANSWARP_LOAD_HELP")
-    public void load(@Validator Player player) {
+    public void load(@Validator("transwarp") Player player) {
         Job job = regionJob(player);
         if (job != null) load(player, job);
     }
 
     // Target of the [Load] button
     @Register(value = {"transwarp", "load"}, noTabComplete = true)
-    public void load(@Validator Player player, String id) {
+    public void load(@Validator("transwarp") Player player, String id) {
         Job job = jobById(id);
         if (job == null) {
             BauSystem.MESSAGE.send("TRANSWARP_EXPIRED", player);
@@ -180,14 +215,14 @@ public class Transwarp extends SWCommand implements Enable, Disable {
     }
 
     @Register(value = {"transwarp", "discard"}, description = "TICK_TRANSWARP_DISCARD_HELP")
-    public void discard(@Validator Player player) {
+    public void discard(@Validator("transwarp") Player player) {
         Job job = regionJob(player);
         if (job != null) discard(player, job);
     }
 
     // Target of the [Discard] button
     @Register(value = {"transwarp", "discard"}, noTabComplete = true)
-    public void discard(@Validator Player player, String id) {
+    public void discard(@Validator("transwarp") Player player, String id) {
         Job job = jobById(id);
         if (job == null) {
             BauSystem.MESSAGE.send("TRANSWARP_EXPIRED", player);
@@ -197,7 +232,7 @@ public class Transwarp extends SWCommand implements Enable, Disable {
     }
 
     @Register(value = {"transwarp", "cancel"}, description = "TICK_TRANSWARP_CANCEL_HELP")
-    public void cancel(@Validator Player player) {
+    public void cancel(@Validator("transwarp") Player player) {
         Job job = regionJob(player);
         if (job == null) return;
         switch (job.state) {
@@ -220,6 +255,15 @@ public class Transwarp extends SWCommand implements Enable, Disable {
             }
         }
         BauSystem.MESSAGE.send("TRANSWARP_CANCELLED", player);
+    }
+
+    // Hides /tick transwarp from tab completion and help while the service is down
+    @Validator(value = "transwarp", local = true)
+    public TypeValidator<Player> transwarpValidator() {
+        return (sender, player, messageSender) -> {
+            if (messageSender.send(!Permission.BUILD.hasPermission(player), "NO_PERMISSION")) return false;
+            return !messageSender.send(!SlopstoneClient.reachable(), "TRANSWARP_UNREACHABLE");
+        };
     }
 
     @Mapper(value = "transwarpTicks", local = true)
