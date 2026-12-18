@@ -34,6 +34,21 @@ public enum SolverType {
         public VisibilitySolver create(HullRegion region, boolean groundVisible) {
             return new RaySolver(region, groundVisible);
         }
+    },
+    /** Native {@code voxelvis} solver ({@link VoxelVisSolver}), falls back to {@link #RAYS} if unavailable. */
+    VOXELVIS("VoxelVis") {
+        @Override
+        public VisibilitySolver create(HullRegion region, boolean groundVisible) {
+            if (!VoxelVisSolver.isAvailable()) return RAYS.create(region, groundVisible);
+
+            try {
+                return new VoxelVisSolver(region, groundVisible);
+            } catch (RuntimeException | LinkageError e) {
+                // E.g. a region too large for the library, or a library build that does not match this class
+                Bukkit.getLogger().log(Level.WARNING, e, () -> "[Visibility] VoxelVis cannot solve " + region + ", using " + RAYS.configName + " instead");
+                return RAYS.create(region, groundVisible);
+            }
+        }
     };
 
     private final String configName;
