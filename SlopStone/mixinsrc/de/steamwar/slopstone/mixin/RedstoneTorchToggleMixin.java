@@ -17,16 +17,21 @@
  *   along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-package de.steamwar.bausystem.mixin;
+package de.steamwar.slopstone.mixin;
 
 import de.steamwar.mixin.Accessible;
 import de.steamwar.mixin.Mixin;
 import de.steamwar.mixin.Shadow;
-import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.RedstoneTorchBlock;
 
-@Mixin(ItemEntity.class)
-public abstract class ItemEntityMixin {
+@Mixin(RedstoneTorchBlock.Toggle.class)
+public abstract class RedstoneTorchToggleMixin {
     @Shadow
     @Accessible
-    private int despawnRate;
+    BlockPos pos;
+
+    @Shadow
+    @Accessible
+    long when;
 }

@@ -36,6 +36,10 @@ import de.steamwar.core.CRIUWakeupEvent;
 import de.steamwar.linkage.Linked;
 import de.steamwar.linkage.api.Disable;
 import de.steamwar.linkage.api.Enable;
+import de.steamwar.slopstone.SlopstoneClient;
+import de.steamwar.slopstone.Snapshot;
+import de.steamwar.slopstone.SnapshotCapture;
+import de.steamwar.slopstone.SnapshotLoader;
 import net.md_5.bungee.api.chat.ClickEvent;
 import net.md_5.bungee.api.chat.HoverEvent;
 import net.md_5.bungee.api.chat.TextComponent;
@@ -67,7 +71,7 @@ import java.util.logging.Level;
  */
 @Linked
 @AbstractSWCommand.PartOf(TPSSystem.TickBaseCommand.class)
-public class Transwarp extends SWCommand implements Enable, Disable, Listener {
+public class TranswarpCommand extends SWCommand implements Enable, Disable, Listener {
 
     private static final String BOSSBAR = "Transwarp";
 
@@ -112,7 +116,7 @@ public class Transwarp extends SWCommand implements Enable, Disable, Listener {
     // Only one probe at a time, so a hanging service does not pile up threads
     private final AtomicBoolean probing = new AtomicBoolean();
 
-    public Transwarp() {
+    public TranswarpCommand() {
         super("");
     }
 
@@ -172,7 +176,13 @@ public class Transwarp extends SWCommand implements Enable, Disable, Listener {
         BoundingBox box = box(region);
         SnapshotCapture.Refusal refusal = SnapshotCapture.refusal(level, box);
         if (refusal != null) {
-            BauSystem.MESSAGE.send(refusal.message(), player, refusal.params());
+            String message = switch (refusal.reason()) {
+                case REDSTONE -> "TRANSWARP_REFUSED_REDSTONE";
+                case ENTITY -> "TRANSWARP_REFUSED_ENTITY";
+                case INCENDIARY -> "TRANSWARP_REFUSED_INCENDIARY";
+                case DAYLIGHT_DETECTOR -> "TRANSWARP_REFUSED_DAYLIGHT_DETECTOR";
+            };
+            BauSystem.MESSAGE.send(message, player, refusal.detail());
             return;
         }
         if (old != null) discard(old);

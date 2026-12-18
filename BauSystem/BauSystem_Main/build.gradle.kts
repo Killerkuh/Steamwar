@@ -37,13 +37,13 @@ dependencies {
     compileOnly(project(":SpigotCore", "default"))
     compileOnly(project(":KotlinCore", "default"))
     implementation(project(":HiderCore"))
+    implementation(project(":SlopStone"))
 
     compileOnly(libs.axiom)
     compileOnly(libs.authlib)
 
     compileOnly(libs.paperapi)
     compileOnly(libs.nms)
-    compileOnly(libs.datafixer)
 
     compileOnly(libs.fawe)
     compileOnly(libs.netty)

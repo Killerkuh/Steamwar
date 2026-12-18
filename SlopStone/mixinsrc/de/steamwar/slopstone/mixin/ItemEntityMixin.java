@@ -17,19 +17,16 @@
  *   along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-package de.steamwar.bausystem.mixin;
+package de.steamwar.slopstone.mixin;
 
 import de.steamwar.mixin.Accessible;
 import de.steamwar.mixin.Mixin;
 import de.steamwar.mixin.Shadow;
-import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.entity.item.ItemEntity;
 
-@Accessible
-@Mixin(target = "net.minecraft.world.entity.Entity$Movement")
-public abstract class EntityMovementMixin {
+@Mixin(ItemEntity.class)
+public abstract class ItemEntityMixin {
     @Shadow
     @Accessible
-    private EntityMovementMixin(Vec3 from, Vec3 to, boolean axisIndependant) {
-        super();
-    }
+    private int despawnRate;
 }

@@ -17,24 +17,23 @@
  *   along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-package de.steamwar.bausystem.mixin;
+package de.steamwar.slopstone.mixin;
 
 import de.steamwar.mixin.Accessible;
 import de.steamwar.mixin.Mixin;
 import de.steamwar.mixin.Shadow;
-import net.minecraft.world.level.block.piston.PistonMovingBlockEntity;
+import it.unimi.dsi.fastutil.objects.ObjectLinkedOpenHashSet;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.BlockEventData;
+import net.minecraft.world.level.entity.EntityTickList;
 
-@Mixin(PistonMovingBlockEntity.class)
-public abstract class PistonMovingBlockEntityMixin {
+@Mixin(ServerLevel.class)
+public abstract class ServerLevelMixin {
     @Shadow
     @Accessible
-    private float progress;
+    private ObjectLinkedOpenHashSet<BlockEventData> blockEvents;
 
     @Shadow
     @Accessible
-    private float progressO;
-
-    @Shadow
-    @Accessible
-    private long lastTicked;
+    EntityTickList entityTickList;
 }

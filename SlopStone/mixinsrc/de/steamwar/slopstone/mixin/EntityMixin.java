@@ -17,7 +17,7 @@
  *   along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-package de.steamwar.bausystem.mixin;
+package de.steamwar.slopstone.mixin;
 
 import de.steamwar.mixin.Accessible;
 import de.steamwar.mixin.Mixin;
@@ -31,7 +31,7 @@ import net.minecraft.world.phys.Vec3;
 import java.util.ArrayDeque;
 import java.util.concurrent.atomic.AtomicInteger;
 
-// Tick state of entities that transwarp transfers
+// Entity tick state that snapshots capture and load
 @Mixin(Entity.class)
 public abstract class EntityMixin {
     @Shadow

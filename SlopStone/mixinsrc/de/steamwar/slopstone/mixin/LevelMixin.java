@@ -17,16 +17,16 @@
  *   along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-package de.steamwar.bausystem.mixin;
+package de.steamwar.slopstone.mixin;
 
 import de.steamwar.mixin.Accessible;
 import de.steamwar.mixin.Mixin;
 import de.steamwar.mixin.Shadow;
-import net.minecraft.world.level.block.entity.HopperBlockEntity;
+import net.minecraft.world.level.Level;
 
-@Mixin(HopperBlockEntity.class)
-public abstract class HopperBlockEntityMixin {
+@Mixin(Level.class)
+public abstract class LevelMixin {
     @Shadow
     @Accessible
-    private long tickedGameTime;
+    private long subTickCount;
 }

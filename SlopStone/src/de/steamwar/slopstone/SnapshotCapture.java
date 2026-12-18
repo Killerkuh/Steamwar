@@ -17,7 +17,7 @@
  *   along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-package de.steamwar.bausystem.features.transwarp;
+package de.steamwar.slopstone;
 
 import io.papermc.paper.configuration.WorldConfiguration;
 import net.minecraft.commands.arguments.blocks.BlockStateParser;
@@ -66,9 +66,9 @@ import java.util.Set;
 import java.util.function.Function;
 
 /** Reads the tick state of a region from Paper, on the main thread between two ticks */
-final class SnapshotCapture {
+public final class SnapshotCapture {
 
-    /** Block entities sent as containers (TRANSWARP.md, "Block entities") */
+    /** Block entities sent as containers (SNAPSHOT.md, "Block entities") */
     static final Set<BlockEntityType<?>> CONTAINERS = Set.of(BlockEntityType.CHEST, BlockEntityType.TRAPPED_CHEST,
             BlockEntityType.BARREL, BlockEntityType.SHULKER_BOX, BlockEntityType.HOPPER, BlockEntityType.DISPENSER,
             BlockEntityType.DROPPER, BlockEntityType.JUKEBOX);
@@ -85,8 +85,15 @@ final class SnapshotCapture {
         this.components = new ComponentJson(level.registryAccess());
     }
 
-    /** A reason not to submit the region, as a message key with parameters */
-    record Refusal(String message, Object... params) {
+    /** Why a region cannot be captured. ENTITY carries the entity type as detail, the others none. */
+    public record Refusal(Reason reason, String detail) {
+
+        public enum Reason {
+            REDSTONE,
+            ENTITY,
+            INCENDIARY,
+            DAYLIGHT_DETECTOR
+        }
     }
 
     static boolean isSimulated(Entity entity) {
@@ -124,26 +131,26 @@ final class SnapshotCapture {
     }
 
     /** Null if the region can be submitted */
-    static Refusal refusal(ServerLevel level, BoundingBox box) {
+    public static Refusal refusal(ServerLevel level, BoundingBox box) {
         if (level.paperConfig().misc.redstoneImplementation != WorldConfiguration.Misc.RedstoneImplementation.EIGENCRAFT) {
-            return new Refusal("TRANSWARP_REFUSED_REDSTONE");
+            return new Refusal(Refusal.Reason.REDSTONE, null);
         }
         for (Entity entity : entitiesIn(level, box)) {
             if (entity instanceof Player || entity instanceof Display || entity instanceof Marker || entity instanceof Interaction) continue;
-            if (!isSimulated(entity)) return new Refusal("TRANSWARP_REFUSED_ENTITY", EntityType.getKey(entity.getType()).getPath());
-            if (entity instanceof PrimedTnt tnt && tnt.isIncendiary) return new Refusal("TRANSWARP_REFUSED_INCENDIARY");
+            if (!isSimulated(entity)) return new Refusal(Refusal.Reason.ENTITY, EntityType.getKey(entity.getType()).getPath());
+            if (entity instanceof PrimedTnt tnt && tnt.isIncendiary) return new Refusal(Refusal.Reason.INCENDIARY, null);
         }
         for (LevelChunk chunk : chunksIn(level, box)) {
             for (BlockEntity blockEntity : chunk.getBlockEntities().values()) {
                 if (blockEntity.getType() == BlockEntityType.DAYLIGHT_DETECTOR && box.isInside(blockEntity.getBlockPos())) {
-                    return new Refusal("TRANSWARP_REFUSED_DAYLIGHT_DETECTOR");
+                    return new Refusal(Refusal.Reason.DAYLIGHT_DETECTOR, null);
                 }
             }
         }
         return null;
     }
 
-    static Snapshot capture(ServerLevel level, BoundingBox box) {
+    public static Snapshot capture(ServerLevel level, BoundingBox box) {
         return new SnapshotCapture(level, box).capture();
     }
 

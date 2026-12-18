@@ -17,7 +17,10 @@
  *   along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-package de.steamwar.bausystem.features.transwarp;
+package de.steamwar.slopstone;
+
+import de.steamwar.slopstone.Snapshot;
+import org.bukkit.Bukkit;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -31,14 +34,15 @@ import java.nio.channels.Channels;
 import java.nio.channels.SocketChannel;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.logging.Level;
 
 /**
- * Blocking client of the SlopStone service, one request per connection (TRANSWARP.md, "Service protocol").
+ * Blocking client of the SlopStone service, one request per connection (PROTOCOL.md).
  * Never call it on the main thread. Requests for a job the service does not know return an empty Optional or false.
  */
-final class SlopstoneClient {
+public final class SlopstoneClient {
 
-    private static final UnixDomainSocketAddress ADDRESS = UnixDomainSocketAddress.of(System.getProperty("transwarp.socket", "/run/slopstone/slopstone.sock"));
+    private static final UnixDomainSocketAddress ADDRESS = UnixDomainSocketAddress.of(System.getProperty("slopstone.socket", "/run/slopstone/slopstone.sock"));
 
     private static final int OP_SUBMIT = 1;
     private static final int OP_STATUS = 2;
@@ -49,9 +53,9 @@ final class SlopstoneClient {
     private static final int CODE_ERROR = 1;
     private static final int CODE_UNKNOWN_JOB = 2;
 
-    static final int STATE_QUEUED = 0;
-    static final int STATE_DONE = 2;
-    static final int STATE_FAILED = 3;
+    public static final int STATE_QUEUED = 0;
+    public static final int STATE_DONE = 2;
+    public static final int STATE_FAILED = 3;
 
     // Whether the last request got an answer. Tab completion reads it on the main thread, which must not wait for the socket.
     private static volatile boolean reachable;
@@ -69,7 +73,7 @@ final class SlopstoneClient {
      * Waits up to two seconds for running requests and holds back new ones until {@link #resume()}. Returns false if
      * a request is still running, the checkpoint will then fail.
      */
-    static boolean pause() {
+    public static boolean pause() {
         synchronized (GATE) {
             paused = true;
             long deadline = System.currentTimeMillis() + PAUSE_WAIT_MILLIS;
@@ -86,19 +90,19 @@ final class SlopstoneClient {
         }
     }
 
-    static void resume() {
+    public static void resume() {
         synchronized (GATE) {
             paused = false;
             GATE.notifyAll();
         }
     }
 
-    static boolean reachable() {
+    public static boolean reachable() {
         return reachable;
     }
 
     /** Asks for the status of a job that cannot exist, the answer only updates {@link #reachable()} */
-    static void probe() {
+    public static void probe() {
         try {
             status(new UUID(0, 0));
         } catch (IOException e) {
@@ -107,21 +111,21 @@ final class SlopstoneClient {
     }
 
     /** queuePosition (1-based) is only set for {@link #STATE_QUEUED}, error only for {@link #STATE_FAILED} */
-    record Status(int state, long ticksDone, long ticksTotal, int queuePosition, String error) {
+    public record Status(int state, long ticksDone, long ticksTotal, int queuePosition, String error) {
     }
 
-    record Result(long ticksRun, Snapshot snapshot) {
+    public record Result(long ticksRun, Snapshot snapshot) {
     }
 
     /** A request the service answered with an error */
-    static final class ServiceException extends IOException {
+    public static final class ServiceException extends IOException {
 
         ServiceException(String message) {
             super(message);
         }
     }
 
-    static UUID submit(long ticks, Snapshot snapshot) throws IOException {
+    public static UUID submit(long ticks, Snapshot snapshot) throws IOException {
         ByteArrayOutputStream body = new ByteArrayOutputStream();
         DataOutputStream out = new DataOutputStream(body);
         out.writeByte(OP_SUBMIT);
@@ -133,7 +137,7 @@ final class SlopstoneClient {
         return Snapshot.readUuid(response);
     }
 
-    static Optional<Status> status(UUID job) throws IOException {
+    public static Optional<Status> status(UUID job) throws IOException {
         DataInputStream response = request(jobRequest(OP_STATUS, job));
         if (response == null) return Optional.empty();
         int state = response.readUnsignedByte();
@@ -144,7 +148,7 @@ final class SlopstoneClient {
         return Optional.of(new Status(state, done, total, queuePosition, error));
     }
 
-    static Optional<Result> fetch(UUID job) throws IOException {
+    public static Optional<Result> fetch(UUID job) throws IOException {
         DataInputStream response = request(jobRequest(OP_FETCH, job));
         if (response == null) return Optional.empty();
         long ticksRun = response.readLong();
@@ -152,7 +156,7 @@ final class SlopstoneClient {
     }
 
     /** Stops the job and removes it with its result, false if the service does not know it */
-    static boolean cancel(UUID job) throws IOException {
+    public static boolean cancel(UUID job) throws IOException {
         return request(jobRequest(OP_CANCEL, job)) != null;
     }
 
@@ -167,6 +171,7 @@ final class SlopstoneClient {
 
     /** Sends one frame and reads the answer: the OK response, null for an unknown job */
     private static DataInputStream request(byte[] body) throws IOException {
+        if (Bukkit.isPrimaryThread()) Bukkit.getLogger().log(Level.WARNING, "Avoid doing network requests on the main thread", new Throwable());
         synchronized (GATE) {
             // A waiting thread holds no socket, so it does not block the checkpoint and continues after restore
             while (paused) {

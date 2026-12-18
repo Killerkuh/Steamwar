@@ -17,7 +17,7 @@
  *   along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-package de.steamwar.bausystem.features.transwarp;
+package de.steamwar.slopstone;
 
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.commands.arguments.blocks.BlockStateParser;
@@ -63,9 +63,9 @@ import java.util.Optional;
 
 /**
  * Replaces the tick state of a region with a result, on the main thread between two ticks
- * (TRANSWARP.md, "Loading a result").
+ * (SNAPSHOT.md, "Loading a result").
  */
-final class SnapshotLoader {
+public final class SnapshotLoader {
 
     private static final int BLOCK_FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_SKIP_ALL_SIDEEFFECTS;
 
@@ -87,7 +87,7 @@ final class SnapshotLoader {
     }
 
     /** Throws IllegalArgumentException before changing anything if the result does not fit the region or the server */
-    static void load(ServerLevel level, BoundingBox box, Snapshot result) {
+    public static void load(ServerLevel level, BoundingBox box, Snapshot result) {
         new SnapshotLoader(level, box, result).load();
     }
 

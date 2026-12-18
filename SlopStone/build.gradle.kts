@@ -17,23 +17,24 @@
  *   along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-package de.steamwar.bausystem.mixin;
+plugins {
+    steamwar.java
+    mixins
+}
 
-import de.steamwar.mixin.Accessible;
-import de.steamwar.mixin.Mixin;
-import de.steamwar.mixin.Shadow;
-import it.unimi.dsi.fastutil.objects.ObjectLinkedOpenHashSet;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.BlockEventData;
-import net.minecraft.world.level.entity.EntityTickList;
+java {
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}
 
-@Mixin(ServerLevel.class)
-public abstract class ServerLevelMixin {
-    @Shadow
-    @Accessible
-    private ObjectLinkedOpenHashSet<BlockEventData> blockEvents;
+dependencies {
+    compileOnly(libs.paperapi)
+    compileOnly(libs.nms)
+    compileOnly(libs.fastutil)
+    compileOnly(libs.authlib)
+    compileOnly(libs.datafixer)
+}
 
-    @Shadow
-    @Accessible
-    EntityTickList entityTickList;
+mixins {
+    fromCatalog(libs.nms)
 }

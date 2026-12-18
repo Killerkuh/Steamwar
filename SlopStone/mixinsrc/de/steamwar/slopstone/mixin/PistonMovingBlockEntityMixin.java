@@ -17,21 +17,24 @@
  *   along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-package de.steamwar.bausystem.mixin;
+package de.steamwar.slopstone.mixin;
 
 import de.steamwar.mixin.Accessible;
 import de.steamwar.mixin.Mixin;
 import de.steamwar.mixin.Shadow;
-import net.minecraft.core.BlockPos;
-import net.minecraft.world.level.block.RedstoneTorchBlock;
+import net.minecraft.world.level.block.piston.PistonMovingBlockEntity;
 
-@Mixin(RedstoneTorchBlock.Toggle.class)
-public abstract class RedstoneTorchToggleMixin {
+@Mixin(PistonMovingBlockEntity.class)
+public abstract class PistonMovingBlockEntityMixin {
     @Shadow
     @Accessible
-    BlockPos pos;
+    private float progress;
 
     @Shadow
     @Accessible
-    long when;
+    private float progressO;
+
+    @Shadow
+    @Accessible
+    private long lastTicked;
 }
