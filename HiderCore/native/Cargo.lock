@@ -152,9 +152,9 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
 name = "voxelvis"
-version = "0.1.0"
+version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "736ca85d6bc6ee15906f699983a30a2c5731d91d4a1d347e4301d5398fc9186f"
+checksum = "6e6932d4af879c330dd56c752bd6c8ed710c7ab6ea8c2cee08ff7b9aa583a14d"
 
 [[package]]
 name = "voxelvis-jni"
