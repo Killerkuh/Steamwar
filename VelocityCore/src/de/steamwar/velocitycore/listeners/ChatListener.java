@@ -48,6 +48,10 @@ public class ChatListener extends BasicListener {
 
     private static final Set<String> noLogCommands = Set.of("webpw", "webpassword", "web");
 
+    public static boolean isNoLogCommand(String command) {
+        return noLogCommands.contains(command.toLowerCase(Locale.ROOT));
+    }
+
     @Subscribe(order = PostOrder.FIRST)
     public void fixCommands(CommandExecuteEvent e) {
         String command = e.getCommand();
@@ -90,7 +94,7 @@ public class ChatListener extends BasicListener {
                 name = source.toString();
             }
 
-            if (noLogCommands.contains(cmd.toLowerCase(Locale.ROOT))) {
+            if (isNoLogCommand(cmd)) {
                 return;
             }
 
