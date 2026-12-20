@@ -25,6 +25,7 @@ import de.steamwar.velocitycore.VelocityCore;
 import de.steamwar.velocitycore.discord.DiscordBot;
 import de.steamwar.velocitycore.discord.channels.DiscordChannel;
 import de.steamwar.velocitycore.discord.channels.InteractionReply;
+import de.steamwar.velocitycore.listeners.ChatListener;
 import lombok.Getter;
 import net.dv8tion.jda.api.entities.channel.ChannelType;
 import net.dv8tion.jda.api.entities.channel.middleman.MessageChannel;
@@ -82,7 +83,8 @@ public class ChannelListener extends ListenerAdapter {
                 args = option.getAsString();
             }
 
-            VelocityCore.getLogger().log(Level.INFO, "%s -> executed Discord command /%s %s".formatted(sender.user().getUserName(), event.getName(), args));
+            String loggedArgs = ChatListener.isNoLogCommand(event.getName()) ? "" : " " + args;
+            VelocityCore.getLogger().log(Level.INFO, "%s -> executed Discord command /%s%s".formatted(sender.user().getUserName(), event.getName(), loggedArgs));
             SWCommand command = DiscordBot.getCommands().get(event.getName());
             UserPerm permission = command.getPermission();
             if (permission != null && !sender.user().perms().contains(permission)) return;
