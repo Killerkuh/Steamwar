@@ -19,10 +19,13 @@
 
 package de.steamwar.slopstone;
 
+import io.papermc.paper.configuration.GlobalConfiguration;
 import io.papermc.paper.configuration.WorldConfiguration;
+import it.unimi.dsi.fastutil.objects.Reference2IntMap;
 import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.FluidTags;
@@ -32,36 +35,57 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Interaction;
 import net.minecraft.world.entity.Marker;
+import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.SmallFireball;
+import net.minecraft.world.entity.projectile.SpectralArrow;
+import net.minecraft.world.entity.projectile.ThrowableItemProjectile;
+import net.minecraft.world.entity.projectile.ThrownEgg;
+import net.minecraft.world.entity.projectile.windcharge.WindCharge;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.level.BlockEventData;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.RedstoneTorchBlock;
+import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.entity.BrewingStandBlockEntity;
+import net.minecraft.world.level.block.entity.ChiseledBookShelfBlockEntity;
+import net.minecraft.world.level.block.entity.CommandBlockEntity;
 import net.minecraft.world.level.block.entity.ComparatorBlockEntity;
+import net.minecraft.world.level.block.entity.CrafterBlockEntity;
+import net.minecraft.world.level.block.entity.DecoratedPotBlockEntity;
 import net.minecraft.world.level.block.entity.HopperBlockEntity;
+import net.minecraft.world.level.block.entity.JukeboxBlockEntity;
+import net.minecraft.world.level.block.entity.LecternBlockEntity;
+import net.minecraft.world.level.block.entity.SculkSensorBlockEntity;
+import net.minecraft.world.level.block.entity.SculkShriekerBlockEntity;
 import net.minecraft.world.level.block.entity.TickingBlockEntity;
 import net.minecraft.world.level.block.piston.PistonMovingBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.gameevent.vibrations.VibrationInfo;
+import net.minecraft.world.level.gameevent.vibrations.VibrationSystem;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.ticks.LevelChunkTicks;
 import net.minecraft.world.ticks.ScheduledTick;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 
@@ -71,7 +95,17 @@ public final class SnapshotCapture {
     /** Block entities sent as containers (SNAPSHOT.md, "Block entities") */
     static final Set<BlockEntityType<?>> CONTAINERS = Set.of(BlockEntityType.CHEST, BlockEntityType.TRAPPED_CHEST,
             BlockEntityType.BARREL, BlockEntityType.SHULKER_BOX, BlockEntityType.HOPPER, BlockEntityType.DISPENSER,
-            BlockEntityType.DROPPER, BlockEntityType.JUKEBOX);
+            BlockEntityType.DROPPER);
+
+    /** Block entities sent with their own data. The loader updates the in-place ones instead of replacing them. */
+    static final Set<BlockEntityType<?>> OWN_DATA = Set.of(BlockEntityType.LECTERN, BlockEntityType.FURNACE,
+            BlockEntityType.BLAST_FURNACE, BlockEntityType.SMOKER, BlockEntityType.BREWING_STAND, BlockEntityType.JUKEBOX,
+            BlockEntityType.DECORATED_POT, BlockEntityType.CHISELED_BOOKSHELF, BlockEntityType.CRAFTER,
+            BlockEntityType.COMMAND_BLOCK, BlockEntityType.SCULK_SENSOR, BlockEntityType.CALIBRATED_SCULK_SENSOR,
+            BlockEntityType.SCULK_SHRIEKER);
+
+    /** Decorated pots keep their sherds, command blocks their command */
+    static final Set<BlockEntityType<?>> IN_PLACE = Set.of(BlockEntityType.DECORATED_POT, BlockEntityType.COMMAND_BLOCK);
 
     private final ServerLevel level;
     private final BoundingBox box;
@@ -85,7 +119,9 @@ public final class SnapshotCapture {
         this.components = new ComponentJson(level.registryAccess());
     }
 
-    /** Why a region cannot be captured. ENTITY carries the entity type as detail, the others none. */
+    /**
+     * Why a region cannot be captured. ENTITY carries the entity type as detail, the others none.
+     */
     public record Refusal(Reason reason, String detail) {
 
         public enum Reason {
@@ -96,13 +132,35 @@ public final class SnapshotCapture {
         }
     }
 
+    private static final Set<EntityType<?>> SIMULATED = Set.of(EntityType.ITEM, EntityType.FALLING_BLOCK, EntityType.TNT,
+            EntityType.SMALL_FIREBALL, EntityType.ARROW, EntityType.SPECTRAL_ARROW, EntityType.SNOWBALL, EntityType.EGG,
+            EntityType.WIND_CHARGE);
+
     static boolean isSimulated(Entity entity) {
-        EntityType<?> type = entity.getType();
-        return type == EntityType.ITEM || type == EntityType.FALLING_BLOCK || type == EntityType.TNT || type == EntityType.SMALL_FIREBALL;
+        return SIMULATED.contains(entity.getType());
+    }
+
+    /**
+     * Arrows the service cannot simulate, it simulates them as dispensers shoot them: critical, piercing or without
+     * physics. They are left out of the snapshot and stay untouched on load.
+     */
+    static boolean isIgnored(Entity entity) {
+        return entity instanceof AbstractArrow arrow && (arrow.isCritArrow() || arrow.getPierceLevel() > 0 || arrow.isNoPhysics());
+    }
+
+    /** Entities the snapshot carries and loading replaces */
+    static boolean isCaptured(Entity entity) {
+        return isSimulated(entity) && !isIgnored(entity);
+    }
+
+    /** How many entities in the box capture leaves out (isIgnored) */
+    public static int ignored(ServerLevel level, BoundingBox box) {
+        return (int) entitiesIn(level, box).stream().filter(SnapshotCapture::isIgnored).count();
     }
 
     static boolean isTransferred(BlockEntity blockEntity) {
-        return blockEntity instanceof PistonMovingBlockEntity || blockEntity instanceof ComparatorBlockEntity || CONTAINERS.contains(blockEntity.getType());
+        return blockEntity instanceof PistonMovingBlockEntity || blockEntity instanceof ComparatorBlockEntity
+                || CONTAINERS.contains(blockEntity.getType()) || OWN_DATA.contains(blockEntity.getType());
     }
 
     /** Entities whose position is in the box, in the order of ServerLevel.entityTickList */
@@ -136,7 +194,7 @@ public final class SnapshotCapture {
             return new Refusal(Refusal.Reason.REDSTONE, null);
         }
         for (Entity entity : entitiesIn(level, box)) {
-            if (entity instanceof Player || entity instanceof Display || entity instanceof Marker || entity instanceof Interaction) continue;
+            if (entity instanceof Player || entity instanceof Display || entity instanceof Marker || entity instanceof Interaction || entity instanceof ItemFrame) continue;
             if (!isSimulated(entity)) return new Refusal(Refusal.Reason.ENTITY, EntityType.getKey(entity.getType()).getPath());
             if (entity instanceof PrimedTnt tnt && tnt.isIncendiary) return new Refusal(Refusal.Reason.INCENDIARY, null);
         }
@@ -150,11 +208,12 @@ public final class SnapshotCapture {
         return null;
     }
 
-    public static Snapshot capture(ServerLevel level, BoundingBox box) {
-        return new SnapshotCapture(level, box).capture();
+    /** rules: what plugins change about the region (Snapshot.Rules) */
+    public static Snapshot capture(ServerLevel level, BoundingBox box, Snapshot.Rules rules) {
+        return new SnapshotCapture(level, box).capture(rules);
     }
 
-    private Snapshot capture() {
+    private Snapshot capture(Snapshot.Rules rules) {
         List<LevelChunk> chunks = chunksIn(level, box);
         int[] blocks = blocks();
         List<Snapshot.BlockEntity> blockEntities = blockEntities(chunks);
@@ -178,16 +237,25 @@ public final class SnapshotCapture {
         }
 
         List<Snapshot.Entity> entities = new ArrayList<>();
+        List<Snapshot.ItemFrame> itemFrames = new ArrayList<>();
         for (Entity entity : entitiesIn(level, box)) {
-            if (isSimulated(entity)) entities.add(entity(entity));
+            if (isCaptured(entity)) entities.add(entity(entity));
+            if (entity instanceof ItemFrame frame) {
+                itemFrames.add(new Snapshot.ItemFrame(frame.getPos().immutable(), frame.getDirection().get3DDataValue(),
+                        item(frame.getItem()), frame.getRotation(), frame.fixed));
+            }
         }
 
-        GameRules rules = level.getGameRules();
+        GameRules gameRules = level.getGameRules();
+        Snapshot.ServerConfig config = new Snapshot.ServerConfig(GlobalConfiguration.get().unsupportedSettings.allowHeadlessPistons,
+                level.paperConfig().environment.optimizeExplosions, level.spigotConfig.itemMerge,
+                level.paperConfig().entities.behavior.onlyMergeItemsHorizontally, level.spigotConfig.maxTntTicksPerTick);
         return new Snapshot(new BlockPos(box.minX(), box.minY(), box.minZ()), box.getXSpan(), box.getYSpan(), box.getZSpan(),
                 level.getGameTime(), MinecraftServer.currentTick, level.subTickCount, Entity.ENTITY_COUNTER.get() + 1,
-                rules.getBoolean(GameRules.RULE_DOBLOCKDROPS), rules.getBoolean(GameRules.RULE_WATER_SOURCE_CONVERSION),
-                rules.getBoolean(GameRules.RULE_LAVA_SOURCE_CONVERSION), level.getServer().getMaxChainedNeighborUpdates(),
-                palette, blocks, blockEntities, blockTicks, fluidTicks, blockEvents, torchToggles, entities);
+                gameRules.getBoolean(GameRules.RULE_DOBLOCKDROPS), gameRules.getBoolean(GameRules.RULE_WATER_SOURCE_CONVERSION),
+                gameRules.getBoolean(GameRules.RULE_LAVA_SOURCE_CONVERSION), level.getServer().getMaxChainedNeighborUpdates(),
+                config, rules, level.getDayTime(), gameRules.getBoolean(GameRules.RULE_DAYLIGHT), level.dimensionType().natural(),
+                palette, blocks, blockEntities, blockTicks, fluidTicks, blockEvents, torchToggles, entities, itemFrames);
     }
 
     private int state(BlockState state) {
@@ -248,18 +316,62 @@ public final class SnapshotCapture {
             return new Snapshot.MovingPiston(pos, state(piston.getMovedState()), piston.getDirection().get3DDataValue(),
                     piston.isExtending(), piston.isSourcePiston(), piston.progress, piston.progressO, piston.lastTicked);
         }
-        if (blockEntity instanceof ComparatorBlockEntity comparator) {
-            return new Snapshot.Comparator(pos, comparator.getOutputSignal());
-        }
-        Container container = (Container) blockEntity;
+        return switch (blockEntity) {
+            case ComparatorBlockEntity comparator -> new Snapshot.Comparator(pos, comparator.getOutputSignal());
+            case LecternBlockEntity lectern -> new Snapshot.Lectern(pos, item(lectern.getBook()), lectern.getPage());
+            case AbstractFurnaceBlockEntity furnace -> {
+                List<Snapshot.RecipeUse> recipesUsed = new ArrayList<>(furnace.recipesUsed.size());
+                for (Reference2IntMap.Entry<ResourceKey<Recipe<?>>> entry : furnace.recipesUsed.reference2IntEntrySet()) {
+                    recipesUsed.add(new Snapshot.RecipeUse(entry.getKey().location().toString(), entry.getIntValue()));
+                }
+                yield new Snapshot.Furnace(pos, slots(furnace), furnace.cookingTimer, furnace.cookingTotalTime,
+                        furnace.litTimeRemaining, furnace.litTotalTime, recipesUsed);
+            }
+            case BrewingStandBlockEntity brewingStand -> new Snapshot.BrewingStand(pos, slots(brewingStand), brewingStand.brewTime, brewingStand.fuel);
+            case JukeboxBlockEntity jukebox -> new Snapshot.Jukebox(pos, item(jukebox.getTheItem()),
+                    jukebox.getSongPlayer().isPlaying() ? jukebox.getSongPlayer().getTicksSinceSongStarted() : null);
+            case DecoratedPotBlockEntity pot -> new Snapshot.DecoratedPot(pos, item(pot.item));
+            case ChiseledBookShelfBlockEntity bookshelf -> new Snapshot.ChiseledBookshelf(pos, slots(bookshelf), bookshelf.getLastInteractedSlot());
+            case CrafterBlockEntity crafter -> {
+                List<Integer> disabled = new ArrayList<>();
+                for (int slot = 0; slot < crafter.getContainerSize(); slot++) {
+                    if (crafter.isSlotDisabled(slot)) disabled.add(slot);
+                }
+                yield new Snapshot.Crafter(pos, slots(crafter), crafter.craftingTicksRemaining, disabled, crafter.isTriggered());
+            }
+            case CommandBlockEntity command -> new Snapshot.CommandBlock(pos, command.getCommandBlock().getSuccessCount(),
+                    command.isPowered(), command.isAutomatic(), command.wasConditionMet());
+            case SculkSensorBlockEntity sensor -> sculk(pos, sensor.getVibrationData(), sensor.getLastVibrationFrequency(), sensor.rangeOverride, 0);
+            case SculkShriekerBlockEntity shrieker -> sculk(pos, shrieker.getVibrationData(), 0, null, shrieker.warningLevel);
+            case HopperBlockEntity hopper -> new Snapshot.Container(pos, slots(hopper), hopper.cooldownTime, hopper.tickedGameTime);
+            default -> new Snapshot.Container(pos, slots((Container) blockEntity), -1, 0);
+        };
+    }
+
+    private Snapshot.Sculk sculk(BlockPos pos, VibrationSystem.Data data, int lastVibrationFrequency, Integer rangeOverride, int warningLevel) {
+        VibrationInfo current = data.getCurrentVibration();
+        Optional<Pair<VibrationInfo, Long>> candidate = data.getSelectionStrategy().currentVibrationData;
+        return new Snapshot.Sculk(pos, lastVibrationFrequency, rangeOverride, warningLevel, current == null ? null : vibration(current),
+                data.getTravelTimeInTicks(), candidate.map(c -> vibration(c.getLeft())).orElse(null), candidate.map(Pair::getRight).orElse(0L));
+    }
+
+    // The source as the receiving sensor will see it: an entity that is gone by then reads as none
+    private Snapshot.Vibration vibration(VibrationInfo info) {
+        String event = BuiltInRegistries.GAME_EVENT.getKey(info.gameEvent().value()).toString();
+        Entity source = info.getEntity(level).orElse(null);
+        return switch (source) {
+            case null -> new Snapshot.Vibration(event, info.distance(), info.pos(), Snapshot.SOURCE_NONE, 0, false);
+            case Player ignored -> new Snapshot.Vibration(event, info.distance(), info.pos(), Snapshot.SOURCE_PLAYER, 0, false);
+            default -> new Snapshot.Vibration(event, info.distance(), info.pos(), Snapshot.SOURCE_ENTITY, source.getId(), source.dampensVibrations());
+        };
+    }
+
+    private List<Snapshot.Item> slots(Container container) {
         List<Snapshot.Item> slots = new ArrayList<>(container.getContainerSize());
         for (int slot = 0; slot < container.getContainerSize(); slot++) {
             slots.add(item(container.getItem(slot)));
         }
-        if (blockEntity instanceof HopperBlockEntity hopper) {
-            return new Snapshot.Container(pos, slots, hopper.cooldownTime, hopper.tickedGameTime);
-        }
-        return new Snapshot.Container(pos, slots, -1, 0);
+        return slots;
     }
 
     private Snapshot.Item item(ItemStack stack) {
@@ -298,10 +410,18 @@ public final class SnapshotCapture {
         return new Snapshot.Entity(entity.getId(), entity.position(), new Vec3(entity.xo, entity.yo, entity.zo),
                 entity.getDeltaMovement(), bb.minX, bb.minY, bb.minZ, bb.maxX, bb.maxY, bb.maxZ, entity.fallDistance,
                 entity.fluidHeight.getDouble(FluidTags.WATER), entity.fluidHeight.getDouble(FluidTags.LAVA),
-                entity.tickCount, entity.getRemainingFireTicks(), flags, entity.isTemporarilyActive,
+                entity.tickCount, entity.getRemainingFireTicks(), flags, entity.isTemporarilyActive, entity.preserveMotion,
                 entity.mainSupportingBlockPos.map(BlockPos::immutable).orElse(null), entity.activatedTick,
                 entity.activatedImmunityTick, movements, entity.stuckSpeedMultiplier,
                 new Vec3(pistonDeltas[0], pistonDeltas[1], pistonDeltas[2]), entity.pistonDeltasGameTime, kind(entity));
+    }
+
+    private static int pickup(AbstractArrow.Pickup pickup) {
+        return switch (pickup) {
+            case DISALLOWED -> Snapshot.PICKUP_DISALLOWED;
+            case ALLOWED -> Snapshot.PICKUP_ALLOWED;
+            case CREATIVE_ONLY -> Snapshot.PICKUP_CREATIVE_ONLY;
+        };
     }
 
     private Snapshot.EntityKind kind(Entity entity) {
@@ -311,7 +431,12 @@ public final class SnapshotCapture {
                     fallingBlock.dropItem, fallingBlock.cancelDrop, fallingBlock.hurtEntities, fallingBlock.fallDamagePerDistance,
                     fallingBlock.fallDamageMax, fallingBlock.getStartPos());
             case PrimedTnt tnt -> new Snapshot.PrimedTnt(tnt.getFuse(), tnt.explosionPower);
-            case SmallFireball fireball -> new Snapshot.SmallFireball(fireball.accelerationPower);
+            case SmallFireball fireball -> new Snapshot.SmallFireball(fireball.accelerationPower, fireball.hasBeenShot);
+            case AbstractArrow arrow -> new Snapshot.Arrow(arrow instanceof SpectralArrow, arrow.isInGround(), arrow.inGroundTime,
+                    arrow.life, arrow.shakeTime, arrow.lastState == null ? -1 : state(arrow.lastState), pickup(arrow.pickup),
+                    item(arrow.getPickupItemStackOrigin()), arrow.hasBeenShot);
+            case ThrowableItemProjectile thrown -> new Snapshot.Thrown(thrown instanceof ThrownEgg, item(thrown.getItem()), thrown.hasBeenShot);
+            case WindCharge windCharge -> new Snapshot.WindCharge(windCharge.accelerationPower, windCharge.noDeflectTicks, windCharge.hasBeenShot);
             default -> throw new IllegalArgumentException("Not a simulated entity: " + entity);
         };
     }

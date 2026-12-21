@@ -24,6 +24,11 @@ import de.steamwar.bausystem.Permission;
 import de.steamwar.bausystem.features.tpslimit.TPSSystem;
 import de.steamwar.bausystem.region.Point;
 import de.steamwar.bausystem.region.Region;
+import de.steamwar.bausystem.region.RegionData;
+import de.steamwar.bausystem.region.flags.Flag;
+import de.steamwar.bausystem.region.flags.ItemMode;
+import de.steamwar.bausystem.region.flags.ProtectMode;
+import de.steamwar.bausystem.region.flags.TNTMode;
 import de.steamwar.bausystem.utils.bossbar.BauSystemBossbar;
 import de.steamwar.bausystem.utils.bossbar.BossBarService;
 import de.steamwar.command.AbstractSWCommand;
@@ -88,17 +93,23 @@ public class TranswarpCommand extends SWCommand implements Enable, Disable, List
         private final ServerLevel level;
         private final UUID owner;
         private final long ticks;
+        // Game time of the snapshot, the service reports unsupported behaviour in game time
+        private final long startGameTime;
+        // Arrows capture left out (SnapshotCapture.ignored), reported with the result
+        private final int ignoredArrows;
         // The service's job id, null while submitting
         private UUID id;
         private State state = State.SUBMITTING;
         private boolean cancelled;
         private boolean polling;
 
-        private Job(Region region, ServerLevel level, UUID owner, long ticks) {
+        private Job(Region region, ServerLevel level, UUID owner, long ticks, long startGameTime, int ignoredArrows) {
             this.region = region;
             this.level = level;
             this.owner = owner;
             this.ticks = ticks;
+            this.startGameTime = startGameTime;
+            this.ignoredArrows = ignoredArrows;
         }
     }
 
@@ -108,6 +119,9 @@ public class TranswarpCommand extends SWCommand implements Enable, Disable, List
     private static final long PROBE_INTERVAL_NANOS = 5_000_000_000L;
     // Keeps a typo from occupying a worker for hours
     private static final long MAX_TICKS = 10_000_000L;
+    // Kinds of unsupported behaviour named in the done message line and listed in its hover, the rest is counted
+    private static final int MAX_UNSUPPORTED_KINDS = 3;
+    private static final int MAX_UNSUPPORTED_HOVER_LINES = 10;
 
     private BukkitTask pollTask;
     // Polls by real time: the timer runs every tick, so polling every n ticks would go faster on high TPS
@@ -172,6 +186,7 @@ public class TranswarpCommand extends SWCommand implements Enable, Disable, List
             return;
         }
 
+        Snapshot.Rules rules = rules(region);
         ServerLevel level = ((CraftWorld) player.getWorld()).getHandle();
         BoundingBox box = box(region);
         SnapshotCapture.Refusal refusal = SnapshotCapture.refusal(level, box);
@@ -188,8 +203,8 @@ public class TranswarpCommand extends SWCommand implements Enable, Disable, List
         if (old != null) discard(old);
 
         // Commands run between two ticks, so this is a tick boundary
-        Snapshot snapshot = SnapshotCapture.capture(level, box);
-        Job job = new Job(region, level, player.getUniqueId(), ticks);
+        Snapshot snapshot = SnapshotCapture.capture(level, box, rules);
+        Job job = new Job(region, level, player.getUniqueId(), ticks, snapshot.gameTime(), SnapshotCapture.ignored(level, box));
         jobs.put(region.getID(), job);
         request(() -> SlopstoneClient.submit(ticks, snapshot), (id, error) -> {
             if (error != null) {
@@ -410,7 +425,7 @@ public class TranswarpCommand extends SWCommand implements Enable, Disable, List
                 } else if (status.get().state() == SlopstoneClient.STATE_DONE) {
                     job.state = State.DONE;
                     removeBossbar(job);
-                    sendDone(job);
+                    sendDone(job, status.get().unsupported());
                 } else {
                     updateBossbar(job, status.get());
                 }
@@ -444,7 +459,7 @@ public class TranswarpCommand extends SWCommand implements Enable, Disable, List
         }
     }
 
-    private void sendDone(Job job) {
+    private void sendDone(Job job, List<SlopstoneClient.Unsupported> unsupported) {
         for (Player player : plot(job)) {
             TextComponent message = BauSystem.MESSAGE.parseToComponent("TRANSWARP_DONE", true, player, formatTicks(job.ticks));
             message.addExtra(" ");
@@ -452,7 +467,40 @@ public class TranswarpCommand extends SWCommand implements Enable, Disable, List
             message.addExtra(" ");
             message.addExtra(button(player, "TRANSWARP_DISCARD", "TRANSWARP_DISCARD_HOVER", "/tick transwarp discard " + job.id));
             player.spigot().sendMessage(message);
+            sendUnsupported(job, player, unsupported);
         }
+    }
+
+    /**
+     * A warning only: the result is still loadable, but may differ from what the server would have done here. One line
+     * naming the kinds, the details (count, first position and tick) in its hover.
+     */
+    private static void sendUnsupported(Job job, Player player, List<SlopstoneClient.Unsupported> unsupported) {
+        List<String> kinds = new ArrayList<>();
+        List<String> details = new ArrayList<>();
+        if (job.ignoredArrows > 0) {
+            kinds.add(BauSystem.MESSAGE.parse("TRANSWARP_UNSUPPORTED_ARROWS", player, String.valueOf(job.ignoredArrows)));
+            details.add(BauSystem.MESSAGE.parse("TRANSWARP_UNSUPPORTED_ARROWS_DETAIL", player, String.valueOf(job.ignoredArrows)));
+        }
+        for (SlopstoneClient.Unsupported entry : unsupported) {
+            kinds.add(entry.what());
+            details.add(BauSystem.MESSAGE.parse("TRANSWARP_UNSUPPORTED_DETAIL", player, entry.what(), String.valueOf(entry.count()),
+                    String.valueOf(entry.firstPos().getX()), String.valueOf(entry.firstPos().getY()), String.valueOf(entry.firstPos().getZ()),
+                    formatTicks(Math.max(0, entry.firstTick() - job.startGameTime))));
+        }
+        if (kinds.isEmpty()) return;
+
+        String line = String.join("§8, §7", kinds.subList(0, Math.min(kinds.size(), MAX_UNSUPPORTED_KINDS)));
+        if (kinds.size() > MAX_UNSUPPORTED_KINDS) {
+            line += BauSystem.MESSAGE.parse("TRANSWARP_UNSUPPORTED_MORE", player, String.valueOf(kinds.size() - MAX_UNSUPPORTED_KINDS));
+        }
+        String hover = String.join("\n", details.subList(0, Math.min(details.size(), MAX_UNSUPPORTED_HOVER_LINES)));
+        if (details.size() > MAX_UNSUPPORTED_HOVER_LINES) {
+            hover += "\n" + BauSystem.MESSAGE.parse("TRANSWARP_UNSUPPORTED_MORE", player, String.valueOf(details.size() - MAX_UNSUPPORTED_HOVER_LINES));
+        }
+        TextComponent message = BauSystem.MESSAGE.parseToComponent("TRANSWARP_UNSUPPORTED", true, player, line);
+        message.setHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, TextComponent.fromLegacyText(hover)));
+        player.spigot().sendMessage(message);
     }
 
     private static TextComponent button(Player player, String text, String hover, String command) {
@@ -481,9 +529,38 @@ public class TranswarpCommand extends SWCommand implements Enable, Disable, List
     }
 
     private static BoundingBox box(Region region) {
-        Point min = region.getArea().getMinPoint(false);
-        Point max = region.getArea().getMaxPoint(false);
+        return box(region.getArea().getMinPoint(false), region.getArea().getMaxPoint(false));
+    }
+
+    private static BoundingBox box(Point min, Point max) {
         return new BoundingBox(min.getX(), min.getY(), min.getZ(), max.getX(), max.getY(), max.getZ());
+    }
+
+    /**
+     * What the region flags change in the region, as TNTListener, ProtectListener and ItemsListener do it
+     * (TRANSWARP.md, "Region flags").
+     */
+    static Snapshot.Rules rules(Region region) {
+        RegionData data = region.getRegionData();
+        Region.Area build = region.getBuildArea();
+        List<BoundingBox> protectedBoxes = new ArrayList<>();
+        switch (data.get(Flag.TNT).getWithDefault()) {
+            case ALLOW -> {
+            }
+            case DENY -> protectedBoxes.add(box(region));
+            case ONLY_TB -> {
+                if (!build.isEmpty()) protectedBoxes.add(box(build.getMinPoint(true), build.getMaxPoint(true)));
+            }
+        }
+        if (!data.get(Flag.PROTECT).isWithDefault(ProtectMode.INACTIVE)) {
+            // Everything below the lower of the two areas, the floor is spared
+            int floor = Math.min(build.getMinPoint(true).getY(), region.getTestblockArea().getMinPoint(true).getY());
+            BoundingBox area = box(region);
+            if (floor > area.minY()) {
+                protectedBoxes.add(new BoundingBox(area.minX(), area.minY(), area.minZ(), area.maxX(), floor - 1, area.maxZ()));
+            }
+        }
+        return new Snapshot.Rules(protectedBoxes, !data.get(Flag.ITEMS).isWithDefault(ItemMode.INACTIVE));
     }
 
     /** The players on the job's plot, and the player who started it wherever they are */

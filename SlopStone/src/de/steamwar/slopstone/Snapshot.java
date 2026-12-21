@@ -20,6 +20,7 @@
 package de.steamwar.slopstone;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.Vec3;
 
 import java.io.DataInputStream;
@@ -34,12 +35,27 @@ import java.util.UUID;
 /** The tick state of one region in the binary format of SNAPSHOT.md, as plain data */
 public record Snapshot(BlockPos min, int sizeX, int sizeY, int sizeZ, long gameTime, int serverTick, long subTickCount,
                 int nextEntityId, boolean doTileDrops, boolean waterSourceConversion, boolean lavaSourceConversion,
-                int maxChainedNeighborUpdates, List<String> palette, int[] blocks, List<BlockEntity> blockEntities,
+                int maxChainedNeighborUpdates, ServerConfig config, Rules rules, long dayTime, boolean daylightCycle,
+                boolean naturalDimension, List<String> palette, int[] blocks, List<BlockEntity> blockEntities,
                 List<Tick> blockTicks, List<Tick> fluidTicks, List<BlockEvent> blockEvents,
-                List<TorchToggle> torchToggles, List<Entity> entities) {
+                List<TorchToggle> torchToggles, List<Entity> entities, List<ItemFrame> itemFrames) {
 
     private static final int MAGIC = 0x54525750; // "TRWP"
-    private static final int VERSION = 1;
+    private static final int VERSION = 2;
+
+    /** Server and world configuration the simulation follows (SNAPSHOT.md, "Header and options") */
+    record ServerConfig(boolean allowHeadlessPistons, boolean optimizeExplosions, double itemMergeRadius,
+                        boolean onlyMergeItemsHorizontally, int maxTntPerTick) {
+    }
+
+    /**
+     * What plugins change about the region: explosions do not break blocks in protectedBoxes (they still absorb the
+     * explosion and are not dropped or primed), and itemSpawns false cancels every item entity spawn
+     */
+    public record Rules(List<BoundingBox> protectedBoxes, boolean itemSpawns) {
+
+        public static final Rules NONE = new Rules(List.of(), true);
+    }
 
     /** Index into {@link #blocks}: x fastest, then z, then y */
     int index(int x, int y, int z) {
@@ -59,6 +75,55 @@ public record Snapshot(BlockPos min, int sizeX, int sizeY, int sizeZ, long gameT
     }
 
     record Container(BlockPos pos, List<Item> slots, int cooldownTime, long tickedGameTime) implements BlockEntity {
+    }
+
+    record Lectern(BlockPos pos, Item book, int page) implements BlockEntity {
+    }
+
+    /** Furnace, blast furnace or smoker */
+    record Furnace(BlockPos pos, List<Item> slots, int cookingTimeSpent, int cookingTotalTime, int litTimeRemaining,
+                   int litTotalTime, List<RecipeUse> recipesUsed) implements BlockEntity {
+    }
+
+    record RecipeUse(String recipe, int count) {
+    }
+
+    record BrewingStand(BlockPos pos, List<Item> slots, int brewTime, int fuel) implements BlockEntity {
+    }
+
+    /** ticksSinceSongStarted is null when no song is playing */
+    record Jukebox(BlockPos pos, Item record, Long ticksSinceSongStarted) implements BlockEntity {
+    }
+
+    record DecoratedPot(BlockPos pos, Item item) implements BlockEntity {
+    }
+
+    record ChiseledBookshelf(BlockPos pos, List<Item> slots, int lastInteractedSlot) implements BlockEntity {
+    }
+
+    record Crafter(BlockPos pos, List<Item> slots, int craftingTicksRemaining, List<Integer> disabledSlots,
+                   boolean triggered) implements BlockEntity {
+    }
+
+    record CommandBlock(BlockPos pos, int successCount, boolean powered, boolean auto,
+                        boolean conditionMet) implements BlockEntity {
+    }
+
+    /**
+     * Sculk sensor, calibrated sculk sensor or sculk shrieker. rangeOverride (Paper's listener range), current and
+     * selector are null if absent, selectorTick is the game time the selector's candidate was added at.
+     */
+    record Sculk(BlockPos pos, int lastVibrationFrequency, Integer rangeOverride, int warningLevel, Vibration current,
+                 int travelTime, Vibration selector, long selectorTick) implements BlockEntity {
+    }
+
+    // Vibration.source values
+    static final int SOURCE_NONE = 0;
+    static final int SOURCE_ENTITY = 1;
+    static final int SOURCE_PLAYER = 2;
+
+    /** A VibrationInfo, sourceId (an entity id, not necessarily in the snapshot) and dampensVibrations only for SOURCE_ENTITY */
+    record Vibration(String event, float distance, Vec3 pos, int source, int sourceId, boolean dampensVibrations) {
     }
 
     /** An item stack, id is "" for an empty one, components is the component patch as JSON or "" */
@@ -92,7 +157,8 @@ public record Snapshot(BlockPos min, int sizeX, int sizeY, int sizeZ, long gameT
     /** supportingBlock is null if there is none */
     record Entity(int id, Vec3 pos, Vec3 oldPos, Vec3 delta, double minX, double minY, double minZ, double maxX,
                   double maxY, double maxZ, double fallDistance, double waterHeight, double lavaHeight, int tickCount,
-                  int remainingFireTicks, int flags, boolean temporarilyActive, BlockPos supportingBlock,
+                  int remainingFireTicks, int flags, boolean temporarilyActive, boolean preserveMotion,
+                  BlockPos supportingBlock,
                   long activatedTick, long activatedImmunityTick, List<Movement> movements,
                   Vec3 stuckSpeedMultiplier, Vec3 pistonDeltas, long pistonDeltasGameTime, EntityKind kind) {
 
@@ -104,6 +170,12 @@ public record Snapshot(BlockPos min, int sizeX, int sizeY, int sizeZ, long gameT
     sealed interface EntityKind {
 
         int type();
+    }
+
+    /** Projectile.hasBeenShot: whether it emitted PROJECTILE_SHOOT already */
+    sealed interface ProjectileKind extends EntityKind {
+
+        boolean hasBeenShot();
     }
 
     record ItemEntity(Item item, int age, int pickupDelay, int health, int despawnRate) implements EntityKind {
@@ -131,12 +203,48 @@ public record Snapshot(BlockPos min, int sizeX, int sizeY, int sizeZ, long gameT
         }
     }
 
-    record SmallFireball(double accelerationPower) implements EntityKind {
+    record SmallFireball(double accelerationPower, boolean hasBeenShot) implements ProjectileKind {
 
         @Override
         public int type() {
             return 3;
         }
+    }
+
+    // Arrow.pickup values
+    static final int PICKUP_DISALLOWED = 0;
+    static final int PICKUP_ALLOWED = 1;
+    static final int PICKUP_CREATIVE_ONLY = 2;
+
+    /** Arrow (also tipped) or spectral arrow, lastState is a palette index or -1 */
+    record Arrow(boolean spectral, boolean inGround, int inGroundTime, int life, int shakeTime, int lastState,
+                 int pickup, Item pickupItem, boolean hasBeenShot) implements ProjectileKind {
+
+        @Override
+        public int type() {
+            return spectral ? 5 : 4;
+        }
+    }
+
+    /** Snowball or egg */
+    record Thrown(boolean egg, Item item, boolean hasBeenShot) implements ProjectileKind {
+
+        @Override
+        public int type() {
+            return egg ? 7 : 6;
+        }
+    }
+
+    record WindCharge(double accelerationPower, int noDeflectTicks, boolean hasBeenShot) implements ProjectileKind {
+
+        @Override
+        public int type() {
+            return 8;
+        }
+    }
+
+    /** An item frame or glow item frame, direction as Direction.get3DDataValue */
+    record ItemFrame(BlockPos pos, int direction, Item item, int rotation, boolean fixed) {
     }
 
     void write(DataOutputStream out) throws IOException {
@@ -154,6 +262,19 @@ public record Snapshot(BlockPos min, int sizeX, int sizeY, int sizeZ, long gameT
         out.writeBoolean(waterSourceConversion);
         out.writeBoolean(lavaSourceConversion);
         out.writeInt(maxChainedNeighborUpdates);
+        out.writeBoolean(config.allowHeadlessPistons());
+        out.writeBoolean(config.optimizeExplosions());
+        out.writeDouble(config.itemMergeRadius());
+        out.writeBoolean(config.onlyMergeItemsHorizontally());
+        out.writeInt(config.maxTntPerTick());
+        out.writeBoolean(rules.itemSpawns());
+        writeList(out, rules.protectedBoxes(), (o, box) -> {
+            writePos(o, new BlockPos(box.minX(), box.minY(), box.minZ()));
+            writePos(o, new BlockPos(box.maxX(), box.maxY(), box.maxZ()));
+        });
+        out.writeLong(dayTime);
+        out.writeBoolean(daylightCycle);
+        out.writeBoolean(naturalDimension);
         writeList(out, palette, Snapshot::writeString);
         writeBlocks(out);
         writeList(out, blockEntities, Snapshot::writeBlockEntity);
@@ -170,6 +291,13 @@ public record Snapshot(BlockPos min, int sizeX, int sizeY, int sizeZ, long gameT
             o.writeLong(toggle.when());
         });
         writeList(out, entities, Snapshot::writeEntity);
+        writeList(out, itemFrames, (o, frame) -> {
+            writePos(o, frame.pos());
+            o.writeByte(frame.direction());
+            writeItem(o, frame.item());
+            o.writeByte(frame.rotation());
+            o.writeBoolean(frame.fixed());
+        });
     }
 
     private void writeBlocks(DataOutputStream out) throws IOException {
@@ -213,6 +341,93 @@ public record Snapshot(BlockPos min, int sizeX, int sizeY, int sizeZ, long gameT
                 out.writeInt(container.cooldownTime());
                 out.writeLong(container.tickedGameTime());
             }
+            case Lectern lectern -> {
+                out.writeByte(3);
+                writePos(out, lectern.pos());
+                writeItem(out, lectern.book());
+                out.writeInt(lectern.page());
+            }
+            case Furnace furnace -> {
+                out.writeByte(4);
+                writePos(out, furnace.pos());
+                writeList(out, furnace.slots(), Snapshot::writeItem);
+                out.writeInt(furnace.cookingTimeSpent());
+                out.writeInt(furnace.cookingTotalTime());
+                out.writeInt(furnace.litTimeRemaining());
+                out.writeInt(furnace.litTotalTime());
+                writeList(out, furnace.recipesUsed(), (o, use) -> {
+                    writeString(o, use.recipe());
+                    o.writeInt(use.count());
+                });
+            }
+            case BrewingStand brewingStand -> {
+                out.writeByte(5);
+                writePos(out, brewingStand.pos());
+                writeList(out, brewingStand.slots(), Snapshot::writeItem);
+                out.writeInt(brewingStand.brewTime());
+                out.writeInt(brewingStand.fuel());
+            }
+            case Jukebox jukebox -> {
+                out.writeByte(6);
+                writePos(out, jukebox.pos());
+                writeItem(out, jukebox.record());
+                out.writeBoolean(jukebox.ticksSinceSongStarted() != null);
+                if (jukebox.ticksSinceSongStarted() != null) out.writeLong(jukebox.ticksSinceSongStarted());
+            }
+            case DecoratedPot pot -> {
+                out.writeByte(7);
+                writePos(out, pot.pos());
+                writeItem(out, pot.item());
+            }
+            case ChiseledBookshelf bookshelf -> {
+                out.writeByte(8);
+                writePos(out, bookshelf.pos());
+                writeList(out, bookshelf.slots(), Snapshot::writeItem);
+                out.writeInt(bookshelf.lastInteractedSlot());
+            }
+            case Crafter crafter -> {
+                out.writeByte(9);
+                writePos(out, crafter.pos());
+                writeList(out, crafter.slots(), Snapshot::writeItem);
+                out.writeInt(crafter.craftingTicksRemaining());
+                writeList(out, crafter.disabledSlots(), DataOutputStream::writeInt);
+                out.writeBoolean(crafter.triggered());
+            }
+            case CommandBlock commandBlock -> {
+                out.writeByte(10);
+                writePos(out, commandBlock.pos());
+                out.writeInt(commandBlock.successCount());
+                out.writeBoolean(commandBlock.powered());
+                out.writeBoolean(commandBlock.auto());
+                out.writeBoolean(commandBlock.conditionMet());
+            }
+            case Sculk sculk -> {
+                out.writeByte(11);
+                writePos(out, sculk.pos());
+                out.writeInt(sculk.lastVibrationFrequency());
+                out.writeBoolean(sculk.rangeOverride() != null);
+                if (sculk.rangeOverride() != null) out.writeInt(sculk.rangeOverride());
+                out.writeInt(sculk.warningLevel());
+                out.writeBoolean(sculk.current() != null);
+                if (sculk.current() != null) writeVibration(out, sculk.current());
+                out.writeInt(sculk.travelTime());
+                out.writeBoolean(sculk.selector() != null);
+                if (sculk.selector() != null) {
+                    writeVibration(out, sculk.selector());
+                    out.writeLong(sculk.selectorTick());
+                }
+            }
+        }
+    }
+
+    private static void writeVibration(DataOutputStream out, Vibration vibration) throws IOException {
+        writeString(out, vibration.event());
+        out.writeFloat(vibration.distance());
+        writeVec(out, vibration.pos());
+        out.writeByte(vibration.source());
+        if (vibration.source() == SOURCE_ENTITY) {
+            out.writeInt(vibration.sourceId());
+            out.writeBoolean(vibration.dampensVibrations());
         }
     }
 
@@ -243,6 +458,7 @@ public record Snapshot(BlockPos min, int sizeX, int sizeY, int sizeZ, long gameT
         out.writeInt(entity.remainingFireTicks());
         out.writeByte(entity.flags());
         out.writeBoolean(entity.temporarilyActive());
+        out.writeBoolean(entity.preserveMotion());
         out.writeBoolean(entity.supportingBlock() != null);
         if (entity.supportingBlock() != null) writePos(out, entity.supportingBlock());
         out.writeLong(entity.activatedTick());
@@ -278,7 +494,22 @@ public record Snapshot(BlockPos min, int sizeX, int sizeY, int sizeZ, long gameT
                 out.writeFloat(tnt.explosionPower());
             }
             case SmallFireball fireball -> out.writeDouble(fireball.accelerationPower());
+            case Arrow arrow -> {
+                out.writeBoolean(arrow.inGround());
+                out.writeInt(arrow.inGroundTime());
+                out.writeInt(arrow.life());
+                out.writeInt(arrow.shakeTime());
+                out.writeInt(arrow.lastState());
+                out.writeByte(arrow.pickup());
+                writeItem(out, arrow.pickupItem());
+            }
+            case Thrown thrown -> writeItem(out, thrown.item());
+            case WindCharge windCharge -> {
+                out.writeDouble(windCharge.accelerationPower());
+                out.writeInt(windCharge.noDeflectTicks());
+            }
         }
+        if (entity.kind() instanceof ProjectileKind projectile) out.writeBoolean(projectile.hasBeenShot());
     }
 
     private static void writeItem(DataOutputStream out, Item item) throws IOException {
@@ -333,16 +564,24 @@ public record Snapshot(BlockPos min, int sizeX, int sizeY, int sizeZ, long gameT
         boolean waterSourceConversion = in.readBoolean();
         boolean lavaSourceConversion = in.readBoolean();
         int maxChainedNeighborUpdates = in.readInt();
+        ServerConfig config = new ServerConfig(in.readBoolean(), in.readBoolean(), in.readDouble(), in.readBoolean(), in.readInt());
+        boolean itemSpawns = in.readBoolean();
+        List<BoundingBox> protectedBoxes = readList(in, i -> BoundingBox.fromCorners(readPos(i), readPos(i)));
+        long dayTime = in.readLong();
+        boolean daylightCycle = in.readBoolean();
+        boolean naturalDimension = in.readBoolean();
         List<String> palette = readList(in, Snapshot::readString);
         int[] blocks = readBlocks(in, Math.multiplyExact(Math.multiplyExact(sizeX, sizeY), sizeZ));
         return new Snapshot(min, sizeX, sizeY, sizeZ, gameTime, serverTick, subTickCount, nextEntityId, doTileDrops,
-                waterSourceConversion, lavaSourceConversion, maxChainedNeighborUpdates, palette, blocks,
+                waterSourceConversion, lavaSourceConversion, maxChainedNeighborUpdates, config,
+                new Rules(protectedBoxes, itemSpawns), dayTime, daylightCycle, naturalDimension, palette, blocks,
                 readList(in, Snapshot::readBlockEntity),
                 readList(in, Snapshot::readTick),
                 readList(in, Snapshot::readTick),
                 readList(in, i -> new BlockEvent(readPos(i), readString(i), i.readInt(), i.readInt())),
                 readList(in, i -> new TorchToggle(readPos(i), i.readLong())),
-                readList(in, Snapshot::readEntity));
+                readList(in, Snapshot::readEntity),
+                readList(in, i -> new ItemFrame(readPos(i), i.readUnsignedByte(), readItem(i), i.readUnsignedByte(), i.readBoolean())));
     }
 
     private static int[] readBlocks(DataInputStream in, int volume) throws IOException {
@@ -367,7 +606,42 @@ public record Snapshot(BlockPos min, int sizeX, int sizeY, int sizeZ, long gameT
             case 0 -> new MovingPiston(pos, in.readInt(), in.readUnsignedByte(), in.readBoolean(), in.readBoolean(), in.readFloat(), in.readFloat(), in.readLong());
             case 1 -> new Comparator(pos, in.readInt());
             case 2 -> new Container(pos, readList(in, Snapshot::readItem), in.readInt(), in.readLong());
+            case 3 -> new Lectern(pos, readItem(in), in.readInt());
+            case 4 -> new Furnace(pos, readList(in, Snapshot::readItem), in.readInt(), in.readInt(), in.readInt(), in.readInt(),
+                    readList(in, i -> new RecipeUse(readString(i), i.readInt())));
+            case 5 -> new BrewingStand(pos, readList(in, Snapshot::readItem), in.readInt(), in.readInt());
+            case 6 -> new Jukebox(pos, readItem(in), in.readBoolean() ? in.readLong() : null);
+            case 7 -> new DecoratedPot(pos, readItem(in));
+            case 8 -> new ChiseledBookshelf(pos, readList(in, Snapshot::readItem), in.readInt());
+            case 9 -> new Crafter(pos, readList(in, Snapshot::readItem), in.readInt(), readList(in, DataInputStream::readInt), in.readBoolean());
+            case 10 -> new CommandBlock(pos, in.readInt(), in.readBoolean(), in.readBoolean(), in.readBoolean());
+            case 11 -> {
+                int lastVibrationFrequency = in.readInt();
+                Integer rangeOverride = in.readBoolean() ? in.readInt() : null;
+                int warningLevel = in.readInt();
+                Vibration current = in.readBoolean() ? readVibration(in) : null;
+                int travelTime = in.readInt();
+                Vibration selector = null;
+                long selectorTick = 0;
+                if (in.readBoolean()) {
+                    selector = readVibration(in);
+                    selectorTick = in.readLong();
+                }
+                yield new Sculk(pos, lastVibrationFrequency, rangeOverride, warningLevel, current, travelTime, selector, selectorTick);
+            }
             default -> throw new IOException("Unknown block entity kind " + kind);
+        };
+    }
+
+    private static Vibration readVibration(DataInputStream in) throws IOException {
+        String event = readString(in);
+        float distance = in.readFloat();
+        Vec3 pos = readVec(in);
+        int source = in.readUnsignedByte();
+        return switch (source) {
+            case SOURCE_NONE, SOURCE_PLAYER -> new Vibration(event, distance, pos, source, 0, false);
+            case SOURCE_ENTITY -> new Vibration(event, distance, pos, source, in.readInt(), in.readBoolean());
+            default -> throw new IOException("Unknown vibration source " + source);
         };
     }
 
@@ -394,6 +668,7 @@ public record Snapshot(BlockPos min, int sizeX, int sizeY, int sizeZ, long gameT
         int remainingFireTicks = in.readInt();
         int flags = in.readUnsignedByte();
         boolean temporarilyActive = in.readBoolean();
+        boolean preserveMotion = in.readBoolean();
         BlockPos supportingBlock = in.readBoolean() ? readPos(in) : null;
         long activatedTick = in.readLong();
         long activatedImmunityTick = in.readLong();
@@ -405,11 +680,14 @@ public record Snapshot(BlockPos min, int sizeX, int sizeY, int sizeZ, long gameT
             case 0 -> new ItemEntity(readItem(in), in.readInt(), in.readInt(), in.readInt(), in.readInt());
             case 1 -> new FallingBlock(in.readInt(), in.readInt(), in.readBoolean(), in.readBoolean(), in.readBoolean(), in.readFloat(), in.readInt(), readPos(in));
             case 2 -> new PrimedTnt(in.readInt(), in.readFloat());
-            case 3 -> new SmallFireball(in.readDouble());
+            case 3 -> new SmallFireball(in.readDouble(), in.readBoolean());
+            case 4, 5 -> new Arrow(type == 5, in.readBoolean(), in.readInt(), in.readInt(), in.readInt(), in.readInt(), in.readUnsignedByte(), readItem(in), in.readBoolean());
+            case 6, 7 -> new Thrown(type == 7, readItem(in), in.readBoolean());
+            case 8 -> new WindCharge(in.readDouble(), in.readInt(), in.readBoolean());
             default -> throw new IOException("Unknown entity type " + type);
         };
         return new Entity(id, pos, oldPos, delta, minX, minY, minZ, maxX, maxY, maxZ, fallDistance, waterHeight,
-                lavaHeight, tickCount, remainingFireTicks, flags, temporarilyActive, supportingBlock, activatedTick,
+                lavaHeight, tickCount, remainingFireTicks, flags, temporarilyActive, preserveMotion, supportingBlock, activatedTick,
                 activatedImmunityTick, movements, stuckSpeedMultiplier, pistonDeltas, pistonDeltasGameTime, kind);
     }
 
@@ -427,7 +705,7 @@ public record Snapshot(BlockPos min, int sizeX, int sizeY, int sizeZ, long gameT
         return new UUID(in.readLong(), in.readLong());
     }
 
-    private static BlockPos readPos(DataInputStream in) throws IOException {
+    static BlockPos readPos(DataInputStream in) throws IOException {
         return new BlockPos(in.readInt(), in.readInt(), in.readInt());
     }
 

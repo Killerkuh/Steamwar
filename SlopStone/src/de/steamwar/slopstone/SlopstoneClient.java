@@ -19,7 +19,7 @@
 
 package de.steamwar.slopstone;
 
-import de.steamwar.slopstone.Snapshot;
+import net.minecraft.core.BlockPos;
 import org.bukkit.Bukkit;
 
 import java.io.ByteArrayInputStream;
@@ -30,6 +30,8 @@ import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.net.StandardProtocolFamily;
 import java.net.UnixDomainSocketAddress;
+import java.util.ArrayList;
+import java.util.List;
 import java.nio.channels.Channels;
 import java.nio.channels.SocketChannel;
 import java.util.Optional;
@@ -110,11 +112,21 @@ public final class SlopstoneClient {
         }
     }
 
-    /** queuePosition (1-based) is only set for {@link #STATE_QUEUED}, error only for {@link #STATE_FAILED} */
-    public record Status(int state, long ticksDone, long ticksTotal, int queuePosition, String error) {
+    /**
+     * queuePosition (1-based) is only set for {@link #STATE_QUEUED}, error only for {@link #STATE_FAILED}, unsupported
+     * is empty unless {@link #STATE_DONE}
+     */
+    public record Status(int state, long ticksDone, long ticksTotal, int queuePosition, String error, List<Unsupported> unsupported) {
     }
 
-    public record Result(long ticksRun, Snapshot snapshot) {
+    public record Result(long ticksRun, List<Unsupported> unsupported, Snapshot snapshot) {
+    }
+
+    /**
+     * One kind of behaviour the service does not simulate that the job ran into, so the result may differ from the
+     * server: a short English description, how often, and where and at which game time it happened first
+     */
+    public record Unsupported(String what, long count, BlockPos firstPos, long firstTick) {
     }
 
     /** A request the service answered with an error */
@@ -144,15 +156,27 @@ public final class SlopstoneClient {
         long done = response.readLong();
         long total = response.readLong();
         int queuePosition = state == STATE_QUEUED ? response.readInt() : 0;
+        List<Unsupported> unsupported = state == STATE_DONE ? readUnsupported(response) : List.of();
         String error = state == STATE_FAILED ? Snapshot.readString(response) : null;
-        return Optional.of(new Status(state, done, total, queuePosition, error));
+        return Optional.of(new Status(state, done, total, queuePosition, error, unsupported));
     }
 
     public static Optional<Result> fetch(UUID job) throws IOException {
         DataInputStream response = request(jobRequest(OP_FETCH, job));
         if (response == null) return Optional.empty();
         long ticksRun = response.readLong();
-        return Optional.of(new Result(ticksRun, Snapshot.read(response)));
+        List<Unsupported> unsupported = readUnsupported(response);
+        return Optional.of(new Result(ticksRun, unsupported, Snapshot.read(response)));
+    }
+
+    private static List<Unsupported> readUnsupported(DataInputStream in) throws IOException {
+        int size = in.readInt();
+        if (size < 0) throw new IOException("Negative list length");
+        List<Unsupported> list = new ArrayList<>(Math.min(size, 64));
+        for (int i = 0; i < size; i++) {
+            list.add(new Unsupported(Snapshot.readString(in), in.readLong(), Snapshot.readPos(in), in.readLong()));
+        }
+        return list;
     }
 
     /** Stops the job and removes it with its result, false if the service does not know it */

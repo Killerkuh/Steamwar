@@ -23,7 +23,10 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -34,19 +37,40 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.item.PrimedTnt;
+import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.entity.projectile.Arrow;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.SmallFireball;
+import net.minecraft.world.entity.projectile.Snowball;
+import net.minecraft.world.entity.projectile.SpectralArrow;
+import net.minecraft.world.entity.projectile.ThrowableItemProjectile;
+import net.minecraft.world.entity.projectile.ThrownEgg;
+import net.minecraft.world.entity.projectile.windcharge.WindCharge;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.RedstoneTorchBlock;
+import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.entity.BrewingStandBlockEntity;
+import net.minecraft.world.level.block.entity.ChiseledBookShelfBlockEntity;
+import net.minecraft.world.level.block.entity.CommandBlockEntity;
 import net.minecraft.world.level.block.entity.ComparatorBlockEntity;
+import net.minecraft.world.level.block.entity.CrafterBlockEntity;
+import net.minecraft.world.level.block.entity.DecoratedPotBlockEntity;
 import net.minecraft.world.level.block.entity.HopperBlockEntity;
 import net.minecraft.world.level.block.entity.JukeboxBlockEntity;
+import net.minecraft.world.level.block.entity.LecternBlockEntity;
+import net.minecraft.world.level.block.entity.SculkSensorBlockEntity;
+import net.minecraft.world.level.block.entity.SculkShriekerBlockEntity;
 import net.minecraft.world.level.block.piston.PistonMovingBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.gameevent.GameEvent;
+import net.minecraft.world.level.gameevent.vibrations.VibrationInfo;
+import net.minecraft.world.level.gameevent.vibrations.VibrationSystem;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.phys.AABB;
@@ -58,8 +82,11 @@ import org.bukkit.event.entity.EntityRemoveEvent;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Replaces the tick state of a region with a result, on the main thread between two ticks
@@ -76,6 +103,8 @@ public final class SnapshotLoader {
     private final long gameShift;
     private final long serverShift;
     private BlockState[] palette;
+    // The loaded entities by snapshot id, for vibration sources
+    private final Map<Integer, Entity> entitiesById = new HashMap<>();
 
     private SnapshotLoader(ServerLevel level, BoundingBox box, Snapshot result) {
         this.level = level;
@@ -111,6 +140,13 @@ public final class SnapshotLoader {
         for (int state : result.blocks()) {
             stateAt(state);
         }
+        // Entities first: vibrations in sculk block entities refer to them
+        List<Entity> entities = new ArrayList<>(result.entities().size());
+        for (Snapshot.Entity data : result.entities()) {
+            Entity entity = entity(data);
+            entities.add(entity);
+            entitiesById.put(data.id(), entity);
+        }
         List<BlockEntity> blockEntities = new ArrayList<>(result.blockEntities().size());
         for (Snapshot.BlockEntity blockEntity : result.blockEntities()) {
             blockEntities.add(blockEntity(blockEntity));
@@ -128,14 +164,10 @@ public final class SnapshotLoader {
                     .orElseThrow(() -> new IllegalArgumentException("Unknown block " + event.block()));
             blockEvents.add(new PendingBlockEvent(event.pos(), block, event.paramA(), event.paramB()));
         }
-        List<Entity> entities = new ArrayList<>(result.entities().size());
-        for (Snapshot.Entity entity : result.entities()) {
-            entities.add(entity(entity));
-        }
 
-        // 1. Remove the simulated state, players and visual entities stay
+        // 1. Remove the simulated state, players, item frames and visual entities stay
         for (Entity entity : SnapshotCapture.entitiesIn(level, box)) {
-            if (SnapshotCapture.isSimulated(entity)) entity.discard(EntityRemoveEvent.Cause.PLUGIN);
+            if (SnapshotCapture.isCaptured(entity)) entity.discard(EntityRemoveEvent.Cause.PLUGIN);
         }
         level.getBlockTicks().clearArea(box);
         level.getFluidTicks().clearArea(box);
@@ -144,7 +176,10 @@ public final class SnapshotLoader {
         List<BlockPos> removed = new ArrayList<>();
         for (LevelChunk chunk : SnapshotCapture.chunksIn(level, box)) {
             for (BlockEntity blockEntity : chunk.getBlockEntities().values()) {
-                if (box.isInside(blockEntity.getBlockPos()) && SnapshotCapture.isTransferred(blockEntity)) removed.add(blockEntity.getBlockPos());
+                if (box.isInside(blockEntity.getBlockPos()) && SnapshotCapture.isTransferred(blockEntity)
+                        && !SnapshotCapture.IN_PLACE.contains(blockEntity.getType())) {
+                    removed.add(blockEntity.getBlockPos());
+                }
             }
         }
         removed.forEach(level::removeBlockEntity);
@@ -163,8 +198,15 @@ public final class SnapshotLoader {
         }
 
         // 3. Block entities in order, so their tickers are appended in that order. Removing first drops the ticker
-        // setBlock may have created, which would otherwise be rebound in place.
+        // setBlock may have created, which would otherwise be rebound in place. Decorated pots and command blocks
+        // without tickers are updated in place, so they keep their sherds and command.
         for (BlockEntity blockEntity : blockEntities) {
+            BlockEntity existing = level.getBlockEntity(blockEntity.getBlockPos());
+            if (SnapshotCapture.IN_PLACE.contains(blockEntity.getType()) && existing != null && existing.getType() == blockEntity.getType()) {
+                copyInPlace(blockEntity, existing);
+                level.blockEntityChanged(existing.getBlockPos());
+                continue;
+            }
             level.removeBlockEntity(blockEntity.getBlockPos());
             level.setBlockEntity(blockEntity);
         }
@@ -187,9 +229,11 @@ public final class SnapshotLoader {
             level.redstoneUpdateInfos.add(new RedstoneTorchBlock.Toggle(toggle.pos(), toggle.when() + gameShift));
         }
 
-        // 7. Entities in order with fresh ids
+        // 7. Entities in order with fresh ids. Loading is not a spawn: without a spawn reason, addEntity fires no spawn
+        // events (EntitySpawnEvent, ItemSpawnEvent, ProjectileLaunchEvent) that plugins could cancel or act on.
         for (Entity entity : entities) {
-            level.addFreshEntity(entity, CreatureSpawnEvent.SpawnReason.CUSTOM);
+            entity.spawnReason = CreatureSpawnEvent.SpawnReason.CUSTOM;
+            level.addDuringTeleport(entity);
         }
     }
 
@@ -234,31 +278,156 @@ public final class SnapshotLoader {
                 entity.setOutputSignal(comparator.output());
                 yield entity;
             }
-            case Snapshot.Container container -> container(pos, state, container);
+            case Snapshot.Container container -> {
+                BlockEntity entity = fill(newBlockEntity(pos, state, SnapshotCapture.CONTAINERS), container.slots());
+                if (entity instanceof HopperBlockEntity hopper) {
+                    hopper.cooldownTime = container.cooldownTime();
+                    hopper.tickedGameTime = container.tickedGameTime() + gameShift;
+                }
+                yield entity;
+            }
+            case Snapshot.Lectern lectern -> {
+                LecternBlockEntity entity = newBlockEntity(pos, state, BlockEntityType.LECTERN);
+                // Without a level the book is not resolved and no page change is signalled. setPage clamps,
+                // an empty lectern stays at page 0.
+                ItemStack book = item(lectern.book());
+                if (!book.isEmpty()) {
+                    entity.setBook(book);
+                    entity.setPage(lectern.page());
+                }
+                yield entity;
+            }
+            case Snapshot.Furnace furnace -> {
+                AbstractFurnaceBlockEntity entity = fill(newBlockEntity(pos, state,
+                        Set.of(BlockEntityType.FURNACE, BlockEntityType.BLAST_FURNACE, BlockEntityType.SMOKER)), furnace.slots());
+                entity.cookingTimer = furnace.cookingTimeSpent();
+                entity.cookingTotalTime = furnace.cookingTotalTime();
+                entity.litTimeRemaining = furnace.litTimeRemaining();
+                entity.litTotalTime = furnace.litTotalTime();
+                for (Snapshot.RecipeUse use : furnace.recipesUsed()) {
+                    entity.recipesUsed.put(ResourceKey.create(Registries.RECIPE, ResourceLocation.parse(use.recipe())), use.count());
+                }
+                yield entity;
+            }
+            case Snapshot.BrewingStand brewingStand -> {
+                BrewingStandBlockEntity entity = fill(newBlockEntity(pos, state, BlockEntityType.BREWING_STAND), brewingStand.slots());
+                entity.brewTime = brewingStand.brewTime();
+                entity.fuel = brewingStand.fuel();
+                // As BrewingStandBlockEntity.loadAdditional: the brew finishes with the ingredient it started with
+                if (entity.brewTime > 0) entity.ingredient = entity.getItem(3).getItem();
+                yield entity;
+            }
+            case Snapshot.Jukebox jukebox -> {
+                JukeboxBlockEntity entity = newBlockEntity(pos, state, BlockEntityType.JUKEBOX);
+                Long ticks = jukebox.ticksSinceSongStarted();
+                entity.setSongItemWithoutPlaying(item(jukebox.record()), ticks == null ? 0 : ticks);
+                if (ticks == null) entity.getSongPlayer().song = null;
+                yield entity;
+            }
+            case Snapshot.DecoratedPot pot -> {
+                DecoratedPotBlockEntity entity = newBlockEntity(pos, state, BlockEntityType.DECORATED_POT);
+                entity.item = item(pot.item());
+                yield entity;
+            }
+            case Snapshot.ChiseledBookshelf bookshelf -> {
+                ChiseledBookShelfBlockEntity entity = fill(newBlockEntity(pos, state, BlockEntityType.CHISELED_BOOKSHELF), bookshelf.slots());
+                entity.lastInteractedSlot = bookshelf.lastInteractedSlot();
+                yield entity;
+            }
+            case Snapshot.Crafter crafter -> {
+                CrafterBlockEntity entity = fill(newBlockEntity(pos, state, BlockEntityType.CRAFTER), crafter.slots());
+                entity.craftingTicksRemaining = crafter.craftingTicksRemaining();
+                for (int slot : crafter.disabledSlots()) {
+                    if (slot < 0 || slot >= entity.getContainerSize() || !entity.getItem(slot).isEmpty()) {
+                        throw new IllegalArgumentException("Cannot disable crafter slot " + slot + " at " + pos);
+                    }
+                    entity.setSlotState(slot, false);
+                }
+                entity.setTriggered(crafter.triggered());
+                yield entity;
+            }
+            case Snapshot.Sculk sculk -> {
+                BlockEntity entity = newBlockEntity(pos, state, Set.of(BlockEntityType.SCULK_SENSOR,
+                        BlockEntityType.CALIBRATED_SCULK_SENSOR, BlockEntityType.SCULK_SHRIEKER));
+                VibrationSystem.Data vibrations = ((VibrationSystem) entity).getVibrationData();
+                vibrations.setCurrentVibration(sculk.current() == null ? null : vibration(sculk.current()));
+                vibrations.setTravelTimeInTicks(sculk.travelTime());
+                if (sculk.selector() != null) {
+                    vibrations.getSelectionStrategy().addCandidate(vibration(sculk.selector()), sculk.selectorTick() + gameShift);
+                }
+                // As VibrationSystem.Data.CODEC: the particle of a vibration in flight is sent again
+                vibrations.setReloadVibrationParticle(true);
+                if (entity instanceof SculkSensorBlockEntity sensor) {
+                    sensor.setLastVibrationFrequency(sculk.lastVibrationFrequency());
+                    sensor.rangeOverride = sculk.rangeOverride();
+                } else {
+                    ((SculkShriekerBlockEntity) entity).warningLevel = sculk.warningLevel();
+                }
+                yield entity;
+            }
+            case Snapshot.CommandBlock command -> {
+                // The fallback if the server has no command block here: it has no command
+                CommandBlockEntity entity = newBlockEntity(pos, state, BlockEntityType.COMMAND_BLOCK);
+                entity.getCommandBlock().setSuccessCount(command.successCount());
+                entity.powered = command.powered();
+                entity.auto = command.auto();
+                entity.conditionMet = command.conditionMet();
+                yield entity;
+            }
         };
         if (!blockEntity.getType().isValid(state)) throw new IllegalArgumentException("Block entity does not fit the block at " + pos);
         return blockEntity;
     }
 
-    // Filled before it has a level: Container.setItem would update comparators through setChanged otherwise
-    private BlockEntity container(BlockPos pos, BlockState state, Snapshot.Container data) {
-        BlockEntity blockEntity = state.getBlock() instanceof EntityBlock block ? block.newBlockEntity(pos, state) : null;
-        if (blockEntity == null || !SnapshotCapture.CONTAINERS.contains(blockEntity.getType())) {
-            throw new IllegalArgumentException("No container at " + pos);
+    /**
+     * The source is the loaded entity with that snapshot id. Gone entities and players (the service does not know which
+     * one) load as no source.
+     */
+    private VibrationInfo vibration(Snapshot.Vibration data) {
+        Holder<GameEvent> event = BuiltInRegistries.GAME_EVENT.get(ResourceLocation.parse(data.event()))
+                .orElseThrow(() -> new IllegalArgumentException("Unknown game event " + data.event()));
+        if (!(data.distance() >= 0) || !Double.isFinite(data.pos().x) || !Double.isFinite(data.pos().y) || !Double.isFinite(data.pos().z)) {
+            throw new IllegalArgumentException("Invalid vibration " + data);
         }
-        Container container = (Container) blockEntity;
-        if (container.getContainerSize() != data.slots().size()) throw new IllegalArgumentException("Wrong slot count at " + pos);
-        for (int slot = 0; slot < data.slots().size(); slot++) {
-            ItemStack stack = item(data.slots().get(slot));
-            if (blockEntity instanceof JukeboxBlockEntity jukebox) {
-                jukebox.setSongItemWithoutPlaying(stack, 0);
-            } else {
-                container.setItem(slot, stack);
+        Entity source = data.source() == Snapshot.SOURCE_ENTITY ? entitiesById.get(data.sourceId()) : null;
+        return new VibrationInfo(event, data.distance(), data.pos(), source);
+    }
+
+    private void copyInPlace(BlockEntity from, BlockEntity to) {
+        switch (from) {
+            case DecoratedPotBlockEntity pot -> ((DecoratedPotBlockEntity) to).item = pot.item;
+            case CommandBlockEntity command -> {
+                CommandBlockEntity target = (CommandBlockEntity) to;
+                target.getCommandBlock().setSuccessCount(command.getCommandBlock().getSuccessCount());
+                target.powered = command.powered;
+                target.auto = command.auto;
+                target.conditionMet = command.conditionMet;
             }
+            default -> throw new IllegalStateException("Not updated in place: " + from.getType());
         }
-        if (blockEntity instanceof HopperBlockEntity hopper) {
-            hopper.cooldownTime = data.cooldownTime();
-            hopper.tickedGameTime = data.tickedGameTime() + gameShift;
+    }
+
+    private <T extends BlockEntity> T newBlockEntity(BlockPos pos, BlockState state, BlockEntityType<?> type) {
+        return newBlockEntity(pos, state, Set.of(type));
+    }
+
+    @SuppressWarnings("unchecked")
+    private <T extends BlockEntity> T newBlockEntity(BlockPos pos, BlockState state, Set<BlockEntityType<?>> types) {
+        BlockEntity blockEntity = state.getBlock() instanceof EntityBlock block ? block.newBlockEntity(pos, state) : null;
+        if (blockEntity == null || !types.contains(blockEntity.getType())) {
+            throw new IllegalArgumentException("Block entity does not fit the block at " + pos);
+        }
+        return (T) blockEntity;
+    }
+
+    // Filled before it has a level: Container.setItem would update comparators through setChanged otherwise
+    private <T extends BlockEntity> T fill(T blockEntity, List<Snapshot.Item> slots) {
+        Container container = (Container) blockEntity;
+        if (container.getContainerSize() != slots.size()) throw new IllegalArgumentException("Wrong slot count at " + blockEntity.getBlockPos());
+        for (int slot = 0; slot < slots.size(); slot++) {
+            ItemStack stack = item(slots.get(slot));
+            // ChiseledBookShelfBlockEntity.setItem removes from the slot for an empty stack, a new one is empty already
+            if (!stack.isEmpty()) container.setItem(slot, stack);
         }
         return blockEntity;
     }
@@ -304,6 +473,33 @@ public final class SnapshotLoader {
                 fireball.accelerationPower = kind.accelerationPower();
                 yield fireball;
             }
+            case Snapshot.Arrow kind -> {
+                AbstractArrow arrow = kind.spectral() ? new SpectralArrow(EntityType.SPECTRAL_ARROW, level) : new Arrow(EntityType.ARROW, level);
+                // Before the common fields: setInGround shakes the arrow unless it is in its first tick
+                arrow.setInGround(kind.inGround());
+                arrow.inGroundTime = kind.inGroundTime();
+                arrow.life = kind.life();
+                arrow.lastState = kind.lastState() < 0 ? null : stateAt(kind.lastState());
+                arrow.pickup = switch (kind.pickup()) {
+                    case Snapshot.PICKUP_DISALLOWED -> AbstractArrow.Pickup.DISALLOWED;
+                    case Snapshot.PICKUP_ALLOWED -> AbstractArrow.Pickup.ALLOWED;
+                    case Snapshot.PICKUP_CREATIVE_ONLY -> AbstractArrow.Pickup.CREATIVE_ONLY;
+                    default -> throw new IllegalArgumentException("Unknown arrow pickup " + kind.pickup());
+                };
+                arrow.setPickupItemStack(item(kind.pickupItem()));
+                yield arrow;
+            }
+            case Snapshot.Thrown kind -> {
+                ThrowableItemProjectile thrown = kind.egg() ? new ThrownEgg(EntityType.EGG, level) : new Snowball(EntityType.SNOWBALL, level);
+                thrown.setItem(item(kind.item()));
+                yield thrown;
+            }
+            case Snapshot.WindCharge kind -> {
+                WindCharge windCharge = new WindCharge(EntityType.WIND_CHARGE, level);
+                windCharge.accelerationPower = kind.accelerationPower();
+                windCharge.noDeflectTicks = kind.noDeflectTicks();
+                yield windCharge;
+            }
         };
 
         entity.setPos(data.pos());
@@ -326,6 +522,7 @@ public final class SnapshotLoader {
         entity.firstTick = data.flag(Snapshot.FIRST_TICK);
         entity.wasTouchingWater = data.flag(Snapshot.WAS_TOUCHING_WATER);
         entity.isTemporarilyActive = data.temporarilyActive();
+        entity.preserveMotion = data.preserveMotion();
         entity.mainSupportingBlockPos = Optional.ofNullable(data.supportingBlock());
         entity.activatedTick = data.activatedTick() + serverShift;
         entity.activatedImmunityTick = data.activatedImmunityTick() + serverShift;
@@ -338,6 +535,8 @@ public final class SnapshotLoader {
         entity.pistonDeltas[1] = data.pistonDeltas().y;
         entity.pistonDeltas[2] = data.pistonDeltas().z;
         entity.pistonDeltasGameTime = data.pistonDeltasGameTime() + gameShift;
+        if (entity instanceof AbstractArrow arrow) arrow.shakeTime = ((Snapshot.Arrow) data.kind()).shakeTime();
+        if (data.kind() instanceof Snapshot.ProjectileKind projectile) ((Projectile) entity).hasBeenShot = projectile.hasBeenShot();
         return entity;
     }
 }
