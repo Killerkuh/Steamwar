@@ -25,6 +25,7 @@ import net.md_5.bungee.api.chat.BaseComponent;
 import net.minecraft.server.v1_8_R3.ChatComponentText;
 import net.minecraft.server.v1_8_R3.MathHelper;
 import net.minecraft.server.v1_8_R3.PacketPlayOutChat;
+import net.minecraft.server.v1_8_R3.PacketPlayOutSpawnEntity;
 import org.bukkit.Sound;
 import org.bukkit.craftbukkit.v1_8_R3.entity.CraftPlayer;
 import org.bukkit.entity.Player;
@@ -53,10 +54,10 @@ public class BountifulWrapper8 implements BountifulWrapper.IBountifulWrapper {
     private static final Reflection.Constructor watchableObjectConstructor = Reflection.getConstructor(watchableObject, int.class, int.class, Object.class);
     private static final Map<Class<?>, Integer> watchableDatatypes = new HashMap<>();
     static {
-        watchableDatatypes.put(byte.class, 0);
-        watchableDatatypes.put(short.class, 1);
-        watchableDatatypes.put(int.class, 2);
-        watchableDatatypes.put(float.class, 3);
+        watchableDatatypes.put(Byte.class, 0);
+        watchableDatatypes.put(Short.class, 1);
+        watchableDatatypes.put(Integer.class, 2);
+        watchableDatatypes.put(Float.class, 3);
         watchableDatatypes.put(String.class, 4);
     }
 
@@ -70,8 +71,10 @@ public class BountifulWrapper8 implements BountifulWrapper.IBountifulWrapper {
         Reflection.Field<Integer> posX = Reflection.getField(packetClass, int.class, fieldOffset);
         Reflection.Field<Integer> posY = Reflection.getField(packetClass, int.class, fieldOffset +1);
         Reflection.Field<Integer> posZ = Reflection.getField(packetClass, int.class, fieldOffset +2);
-        Reflection.Field<Byte> lookYaw = Reflection.getField(packetClass, byte.class, 0);
-        Reflection.Field<Byte> lookPitch = Reflection.getField(packetClass, byte.class, 1);
+        // PacketPlayOutSpawnEntity keeps the rotation in ints (pitch before yaw) behind the position and velocity
+        boolean intRotation = packetClass == PacketPlayOutSpawnEntity.class;
+        Reflection.Field<?> lookYaw = intRotation ? Reflection.getField(packetClass, int.class, fieldOffset +7) : Reflection.getField(packetClass, byte.class, 0);
+        Reflection.Field<?> lookPitch = intRotation ? Reflection.getField(packetClass, int.class, fieldOffset +6) : Reflection.getField(packetClass, byte.class, 1);
 
         return (packet, x, y, z, pitch, yaw) -> {
             posX.set(packet, MathHelper.floor(x * 32));

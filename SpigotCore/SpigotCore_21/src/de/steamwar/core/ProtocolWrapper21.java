@@ -21,6 +21,7 @@ package de.steamwar.core;
 
 import com.mojang.authlib.GameProfile;
 import com.mojang.datafixers.util.Pair;
+import de.steamwar.Reflection;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket;
@@ -31,12 +32,14 @@ import org.bukkit.GameMode;
 
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.List;
 
 public class ProtocolWrapper21 implements ProtocolWrapper {
+
+    private static final Reflection.Field<List> equipmentSlots = Reflection.getField(ClientboundSetEquipmentPacket.class, List.class, 0);
     @Override
     public void setEquipmentPacketStack(Object packet, Object slot, Object stack) {
-        ClientboundSetEquipmentPacket setEquipmentPacket = (ClientboundSetEquipmentPacket) packet;
-        setEquipmentPacket.getSlots().add(Pair.of((EquipmentSlot) slot, (ItemStack) stack));
+        equipmentSlots.set(packet, Collections.singletonList(Pair.of((EquipmentSlot) slot, (ItemStack) stack)));
     }
 
     @Override
