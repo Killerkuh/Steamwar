@@ -20,10 +20,12 @@
 package de.steamwar.fightsystem.commands;
 
 import de.steamwar.fightsystem.ArenaMode;
+import de.steamwar.fightsystem.FightSystem;
 import de.steamwar.fightsystem.fight.Fight;
 import de.steamwar.fightsystem.fight.FightWorld;
 import de.steamwar.fightsystem.states.FightState;
 import de.steamwar.linkage.Linked;
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
 @Linked
@@ -35,8 +37,12 @@ public class WGCommand extends FightSWCommand {
 
     @Register
     public void execute(Player player) {
-        FightWorld.resetWorld();
-        Fight.getBlueTeam().pasteSchem();
-        Fight.getRedTeam().pasteSchem();
+        // Loading the backup world runs queued commands. A reset in there would unload the world
+        // before the outer reset or paste copies from it. The scheduler does not run during the load.
+        Bukkit.getScheduler().runTask(FightSystem.getPlugin(), () -> {
+            FightWorld.resetWorld();
+            Fight.getBlueTeam().pasteSchem();
+            Fight.getRedTeam().pasteSchem();
+        });
     }
 }
