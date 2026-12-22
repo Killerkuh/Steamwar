@@ -112,6 +112,9 @@ class CheckpointUtilsJ9 {
         // Do the checkpoint
         path.toFile().mkdirs();
         CRIUSupport criu = new CRIUSupport(path);
+        // Works around an OpenJ9 bug: without an explicit work dir it closes file descriptor 0 after every checkpoint.
+        // The port file can then get that number and breaks when the console reader closes System.in at the same time.
+        criu.setWorkDir(path);
         criu.setGhostFileLimit(10L * 1024L * 1024L);
         criu.setAutoDedup(true);
         criu.setFileLocks(true);
