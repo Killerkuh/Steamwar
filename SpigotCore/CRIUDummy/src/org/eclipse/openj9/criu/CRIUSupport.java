@@ -31,6 +31,10 @@ public class CRIUSupport {
         throw new UnsupportedOperationException("This is a Dummy");
     }
 
+    public CRIUSupport setWorkDir(Path workDir) {
+        throw new UnsupportedOperationException("This is a Dummy");
+    }
+
     public CRIUSupport setGhostFileLimit(long limit) {
         throw new UnsupportedOperationException("This is a Dummy");
     }
