@@ -31,15 +31,15 @@ import net.minecraft.world.phys.Vec3;
 import org.bukkit.craftbukkit.util.CraftVector;
 import org.bukkit.util.Vector;
 
-/**
- * Paper only calls {@link EntityKnockbackEvent} for living entities pushed by an explosion. This calls it for all
- * other entities (TNT, falling blocks, items, projectiles, ...) as well, with {@link EntityKnockbackEvent.Cause#EXPLOSION}.
- * If the explosion has a source entity (TNT, creeper, wind charge, ...), it is an
- * {@link EntityPushedByEntityAttackEvent} with that entity as {@link EntityPushedByEntityAttackEvent#getPushedBy()}.
- */
 @Mixin(ServerExplosion.class)
 public abstract class ServerExplosionMixin {
 
+    /**
+     * Paper only calls {@link EntityKnockbackEvent} for living entities pushed by an explosion. This calls it for all
+     * other entities (TNT, falling blocks, items, projectiles, ...) as well, with {@link EntityKnockbackEvent.Cause#EXPLOSION}.
+     * If the explosion has a source entity (TNT, creeper, wind charge, ...), it is an
+     * {@link EntityPushedByEntityAttackEvent} with that entity as {@link EntityPushedByEntityAttackEvent#getPushedBy()}.
+     */
     @Redirect.Call(method = "hurtEntities", owner = Entity.class, name = "push", since = "2931d817")
     private static void steamwar$push(Entity entity, Vec3 knockback, @Self ServerExplosion explosion) {
         // Paper already called the event for living entities, explosions push lots of TNT: skip it if nobody listens
@@ -54,5 +54,50 @@ public abstract class ServerExplosionMixin {
                 ? new EntityKnockbackEvent(entity.getBukkitEntity(), EntityKnockbackEvent.Cause.EXPLOSION, vector)
                 : new EntityPushedByEntityAttackEvent(entity.getBukkitEntity(), EntityKnockbackEvent.Cause.EXPLOSION, source.getBukkitEntity(), vector);
         if (event.callEvent()) entity.push(CraftVector.toVec3(event.getKnockback()));
+    }
+
+    /**
+     * Paper calculates the points of an entity it checks for exposure with {@link Math#fma(double, double, double)}.
+     * With CRIU support enabled OpenJ9 does not compile that to a CPU instruction and calculates it with BigDecimal,
+     * more than 100 times slower than this. The result has to stay exactly the same: {@code a * b + c} rounds twice, that
+     * can move a point across a block border and change the exposure and thereby TNT cannons.
+     * <p>
+     * Algorithm: Boldo and Melquiond, "Emulation of a FMA and correctly rounded sums: proved algorithms using rounding
+     * to odd" (2008). Infinite values, overflow, underflow and the sign of a zero result are not handled like fma does,
+     * coordinates do not need that.
+     */
+    @Redirect.Call(method = "getSeenFraction", owner = Math.class, name = "fma", since = "9bac8efe")
+    private static double steamwar$fma(double a, double b, double c) {
+        // product + productError == a * b
+        double product = a * b;
+        double scaled = a * 0x8000001p0;
+        double aHigh = scaled - (scaled - a);
+        double aLow = a - aHigh;
+        scaled = b * 0x8000001p0;
+        double bHigh = scaled - (scaled - b);
+        double bLow = b - bHigh;
+        double productError = aHigh * bHigh - product + aHigh * bLow + aLow * bHigh + aLow * bLow;
+
+        // low + lowError == c + productError
+        double low = c + productError;
+        double part = low - c;
+        double lowError = (c - (low - part)) + (productError - part);
+
+        // high + highError == product + low
+        double high = product + low;
+        part = high - product;
+        double highError = (product - (high - part)) + (low - part);
+
+        // rest + restError == highError + lowError
+        double rest = highError + lowError;
+        part = rest - highError;
+        double restError = (highError - (rest - part)) + (lowError - part);
+
+        // Round an inexact rest to the neighbour with an odd last bit, so the final sum rounds like the exact value
+        if (restError != 0) {
+            long bits = Double.doubleToRawLongBits(rest);
+            if ((bits & 1) == 0) rest = Double.longBitsToDouble((restError > 0) == (rest > 0) ? bits + 1 : bits - 1);
+        }
+        return high + rest;
     }
 }
