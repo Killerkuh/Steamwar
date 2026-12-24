@@ -28,10 +28,13 @@ import de.steamwar.messages.Chatter;
 import de.steamwar.messages.Message;
 import de.steamwar.sql.BannedUserIPs;
 import de.steamwar.sql.Punishment;
+import de.steamwar.sql.SchemCheckEscalation;
 import de.steamwar.sql.SteamwarUser;
 import de.steamwar.velocitycore.VelocityCore;
+import de.steamwar.velocitycore.discord.util.DiscordAlert;
 import de.steamwar.velocitycore.listeners.IPSanitizer;
 
+import java.awt.Color;
 import java.io.IOException;
 import java.net.URL;
 import java.sql.Timestamp;
@@ -110,6 +113,23 @@ public class PunishmentCommand {
         } else {
             return new Message(punishment.getPlayerMessageUntil(), currentPunishment.getEndTime(), currentPunishment.getReason());
         }
+    }
+
+    /**
+     * Gives the next step of the mandatory check and informs the team and the owner.
+     */
+    public static void escalateSchemCheck(SteamwarUser owner, String reason) {
+        Punishment punishment = SchemCheckEscalation.escalate(owner, reason);
+        if (punishment == null) return;
+
+        Chatter.serverteam().system(punishment.getType().getTeamMessage(), owner, SteamwarUser.byId(punishment.getPunisher()), new Message(punishment.isPerma() ? "PUNISHMENT_PERMA" : "PUNISHMENT_UNTIL", punishment.getEndTime()), reason);
+
+        Message message = punishmentMessage(owner, punishment.getType());
+        Chatter chatter = Chatter.of(owner);
+        chatter.withPlayerOrOffline(
+                player -> chatter.system(message),
+                () -> DiscordAlert.send(chatter, Color.RED, new Message("DC_TITLE_SCHEMINFO"), message, false)
+        );
     }
 
     public PunishmentCommand(String command, Punishment.PunishmentType punishmentType) {

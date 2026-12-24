@@ -151,6 +151,7 @@ public class VelocityCore implements ReloadablePlugin {
         new PunishmentCommand("noschemreceiving", Punishment.PunishmentType.NoSchemReceiving);
         new PunishmentCommand("noschemsharing", Punishment.PunishmentType.NoSchemSharing);
         new PunishmentCommand("noschemsubmitting", Punishment.PunishmentType.NoSchemSubmitting);
+        new PunishmentCommand("schemcheckrequired", Punishment.PunishmentType.SchemCheckRequired);
         new PunishmentCommand("nodev", Punishment.PunishmentType.NoDevServer);
         new PunishmentCommand("nofight", Punishment.PunishmentType.NoFightServer);
         new PunishmentCommand("note", Punishment.PunishmentType.Note);
