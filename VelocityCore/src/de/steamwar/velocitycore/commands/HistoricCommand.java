@@ -24,6 +24,7 @@ import de.steamwar.linkage.EventMode;
 import de.steamwar.linkage.Linked;
 import de.steamwar.messages.PlayerChatter;
 import de.steamwar.sql.GameModeConfig;
+import de.steamwar.velocitycore.FightQueue;
 
 @Linked
 @EventMode(false)
@@ -35,5 +36,15 @@ public class HistoricCommand extends SWCommand {
     @Register
     public void historic(@Validator("arenaPlayer") PlayerChatter player, @Mapper("historicArenaMode") @OptionalValue("") @AllowNull GameModeConfig<String, String> arenaMode, @Mapper("arenaMap") @OptionalValue("") @AllowNull String map) {
         FightCommand.searchOpponent(player, "/historic ", arenaMode, map, true);
+    }
+
+    @Register(value = "accept", noTabComplete = true)
+    public void accept(@Validator("arenaPlayer") PlayerChatter sender, String opponent, @Mapper("historicArenaMode") GameModeConfig<String, String> arenaMode, @Mapper("arenaMap") @OptionalValue("") @AllowNull String map) {
+        FightQueue.accept(sender, opponent, arenaMode, map);
+    }
+
+    @Register(value = "leave", noTabComplete = true)
+    public void leave(PlayerChatter sender, @Mapper("historicArenaMode") GameModeConfig<String, String> arenaMode) {
+        FightQueue.leave(sender, arenaMode);
     }
 }

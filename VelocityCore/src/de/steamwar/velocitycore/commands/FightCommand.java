@@ -86,6 +86,16 @@ public class FightCommand extends SWCommand {
         searchOpponent(sender, "/fight ", arenaMode, map, false);
     }
 
+    @Register(value = "accept", noTabComplete = true)
+    public void accept(@Validator("arenaPlayer") PlayerChatter sender, String opponent, @Mapper("nonHistoricArenaMode") GameModeConfig<String, String> arenaMode, @Mapper("arenaMap") @OptionalValue("") @AllowNull String map) {
+        FightQueue.accept(sender, opponent, arenaMode, map);
+    }
+
+    @Register(value = "leave", noTabComplete = true)
+    public void leave(PlayerChatter sender, @Mapper("nonHistoricArenaMode") GameModeConfig<String, String> arenaMode) {
+        FightQueue.leave(sender, arenaMode);
+    }
+
     public interface FightCallback {
         void run(PlayerChatter player, GameModeConfig<String, String> mode, String map);
     }

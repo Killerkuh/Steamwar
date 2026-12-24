@@ -37,6 +37,7 @@ import net.kyori.adventure.title.Title;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -66,14 +67,12 @@ public class FightQueue {
      */
     public static void toggle(PlayerChatter sender, GameModeConfig<String, String> mode, String map) {
         Player player = sender.getPlayer();
-        // A second click on the same message must not queue players whose arena is still starting
-        boolean fightStarting = System.currentTimeMillis() - lastFightStart.getOrDefault(player, 0L) < FIGHT_START_TIME;
-        if (fightStarting || inArena(player)) {
+        if (isFightStarting(player) || inArena(player)) {
             sender.system("FIGHT_IN_ARENA");
             return;
         }
 
-        FightSearch search = new FightSearch(player, mode.configFile.getName().replace(".yml", ""), map);
+        FightSearch search = new FightSearch(player, getInternalName(mode), map);
         if (!addOrRemove(search)) {
             sender.system("FIGHT_QUEUE_LEFT", mode.GameName);
             return;
@@ -84,10 +83,44 @@ public class FightQueue {
         // Someone else was matched with this player in the meantime
         if (!fightSearches.contains(search)) return;
 
-        sender.system("FIGHT_QUEUE_JOINED", new Message("FIGHT_QUEUE_LEAVE_HOVER"), clickEvent(search, mode), mode.GameName, mapMessage(search));
+        sender.system("FIGHT_QUEUE_JOINED", new Message("FIGHT_QUEUE_LEAVE_HOVER"), leaveEvent(mode), mode.GameName, mapMessage(search));
         List<FightSearch> otherMaps = opponents.stream().filter(opponent -> !opponent.mapMatches(search)).toList();
         otherMaps.forEach(opponent -> sendTo(sender, opponent));
         announce(search, mode, otherMaps);
+    }
+
+    /**
+     * Starts the fight against a searching player, used by the clickable messages.
+     * These can be outdated, so this never puts the accepting player into the queue.
+     */
+    public static void accept(PlayerChatter sender, String opponent, GameModeConfig<String, String> mode, String map) {
+        Player player = sender.getPlayer();
+        if (isFightStarting(player) || inArena(player)) {
+            sender.system("FIGHT_IN_ARENA");
+            return;
+        }
+
+        FightSearch accepted = new FightSearch(player, getInternalName(mode), map);
+        FightSearch search = findOpponents(accepted).stream()
+                .filter(other -> other.player().getUsername().equalsIgnoreCase(opponent))
+                .findFirst().orElse(null);
+        if (search != null && !Objects.equals(search.map(), map)) {
+            // The map was changed after the clicked message, so the player has to accept the new one
+            sendTo(sender, search);
+            return;
+        }
+
+        if (search == null || !claimAccepted(search, player)) {
+            sender.system("FIGHT_QUEUE_OUTDATED", new Message("FIGHT_QUEUE_OUTDATED_HOVER"), ClickEvent.runCommand(command(mode) + mode.getChatName() + mapArgument(map)), opponent, mode.GameName);
+            return;
+        }
+        startFight(search, accepted, mode);
+    }
+
+    public static void leave(PlayerChatter sender, GameModeConfig<String, String> mode) {
+        String internalName = getInternalName(mode);
+        fightSearches.removeIf(search -> search.player().equals(sender.getPlayer()) && search.mode().equals(internalName));
+        sender.system("FIGHT_QUEUE_LEFT", mode.GameName);
     }
 
     /**
@@ -184,6 +217,19 @@ public class FightQueue {
         }
     }
 
+    /**
+     * @return false if the opponent stopped searching or one of the players was matched with someone else
+     */
+    private static boolean claimAccepted(FightSearch search, Player player) {
+        synchronized (fightSearches) {
+            if (!fightSearches.contains(search) || isFightStarting(player)) return false;
+
+            fightStarts(search.player());
+            fightStarts(player);
+            return true;
+        }
+    }
+
     private static void startFight(FightSearch waiting, FightSearch joining, GameModeConfig<String, String> mode) {
         String map = joining.map() != null ? joining.map() : waiting.map();
         if (map == null) map = mode.getRandomMap();
@@ -203,7 +249,7 @@ public class FightQueue {
         for (FightSearch opponent : otherMaps) {
             Player player = opponent.player();
             informed.add(player);
-            Chatter.of(player).system("FIGHT_QUEUE_ASK_MAP", new Message("FIGHT_BROADCAST_HOVER", search.player()), clickEvent(search, mode), search.player(), mode.GameName, search.map());
+            Chatter.of(player).system("FIGHT_QUEUE_ASK_MAP", new Message("FIGHT_BROADCAST_HOVER", search.player()), acceptEvent(search, mode), search.player(), mode.GameName, search.map());
             showTitle(player, "FIGHT_QUEUE_ASK_MAP_TITLE", new Message("FIGHT_QUEUE_FOUND_SUBTITLE", search.player(), mode.GameName, search.map()));
         }
 
@@ -225,8 +271,9 @@ public class FightQueue {
             first = false;
 
             Player player = search.player();
-            Message hover = player.equals(sender.getPlayer()) ? new Message("FIGHT_QUEUE_LEAVE_HOVER") : new Message("FIGHT_BROADCAST_HOVER", player);
-            sender.prefixless("FIGHT_QUEUE_LIST_ENTRY", hover, clickEvent(search, mode), mode.GameName, player, mapMessage(search));
+            boolean own = player.equals(sender.getPlayer());
+            Message hover = own ? new Message("FIGHT_QUEUE_LEAVE_HOVER") : new Message("FIGHT_BROADCAST_HOVER", player);
+            sender.prefixless("FIGHT_QUEUE_LIST_ENTRY", hover, own ? leaveEvent(mode) : acceptEvent(search, mode), mode.GameName, player, mapMessage(search));
         }
     }
 
@@ -238,15 +285,23 @@ public class FightQueue {
         GameModeConfig<String, String> mode = getMode(search);
         if (mode == null) return;
 
-        chatter.system(mode.Server.Historic ? "HISTORIC_BROADCAST" : "FIGHT_BROADCAST", new Message("FIGHT_BROADCAST_HOVER", search.player()), clickEvent(search, mode), mode.GameName, search.player(), mapMessage(search));
+        chatter.system(mode.Server.Historic ? "HISTORIC_BROADCAST" : "FIGHT_BROADCAST", new Message("FIGHT_BROADCAST_HOVER", search.player()), acceptEvent(search, mode), mode.GameName, search.player(), mapMessage(search));
     }
 
-    /**
-     * Runs the command that matches the search, or stops it for the searching player.
-     */
-    private static ClickEvent clickEvent(FightSearch search, GameModeConfig<String, String> mode) {
-        String command = (mode.Server.Historic ? "/historic " : "/fight ") + mode.getChatName();
-        return ClickEvent.runCommand(search.map() == null ? command : command + " " + search.map());
+    private static ClickEvent acceptEvent(FightSearch search, GameModeConfig<String, String> mode) {
+        return ClickEvent.runCommand(command(mode) + "accept " + search.player().getUsername() + " " + mode.getChatName() + mapArgument(search.map()));
+    }
+
+    private static ClickEvent leaveEvent(GameModeConfig<String, String> mode) {
+        return ClickEvent.runCommand(command(mode) + "leave " + mode.getChatName());
+    }
+
+    private static String command(GameModeConfig<String, String> mode) {
+        return mode.Server.Historic ? "/historic " : "/fight ";
+    }
+
+    private static String mapArgument(String map) {
+        return map == null ? "" : " " + map;
     }
 
     private static Object mapMessage(FightSearch search) {
@@ -278,6 +333,17 @@ public class FightQueue {
      */
     private static GameModeConfig<String, String> getMode(FightSearch search) {
         return ArenaMode.getByInternal(search.mode());
+    }
+
+    private static String getInternalName(GameModeConfig<String, String> mode) {
+        return mode.configFile.getName().replace(".yml", "");
+    }
+
+    /**
+     * @return if the player was matched, but is not in the arena yet
+     */
+    private static boolean isFightStarting(Player player) {
+        return System.currentTimeMillis() - lastFightStart.getOrDefault(player, 0L) < FIGHT_START_TIME;
     }
 
     private static boolean inArena(Player player) {
