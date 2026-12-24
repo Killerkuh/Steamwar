@@ -266,19 +266,19 @@ public interface Recorder {
 
     default void blueSchem(int schemId, boolean changeRotate) {
         rotate(0xb5, changeRotate);
-        schem(0xb3, 0xb0, schemId);
+        schem(0xb3, 0xb0, schemId, Fight.getBlueTeam().getFightSchematic().getVersion());
     }
 
     default void redSchem(int schemId, boolean changeRotate) {
         rotate(0xb6, changeRotate);
-        schem(0xb4, 0xb1, schemId);
+        schem(0xb4, 0xb1, schemId, Fight.getRedTeam().getFightSchematic().getVersion());
     }
 
     default void rotate(int packetId, boolean changeRotate) {
         write(packetId, changeRotate);
     }
 
-    default void schem(int embedId, int noEmbedId, int schemId) {
+    default void schem(int embedId, int noEmbedId, int schemId, int version) {
         if (schemId == 0) {
             write(noEmbedId, schemId);
             return;
@@ -286,7 +286,10 @@ public interface Recorder {
 
         ByteArrayOutputStream buffer = new ByteArrayOutputStream();
         try {
-            copy(NodeData.getLatest(SchematicNode.getSchematicNode(schemId)).schemData(true), buffer);
+            SchematicNode node = SchematicNode.getSchematicNode(schemId);
+            // The owner can save a newer version after the schematic was chosen
+            NodeData data = version < 1 ? NodeData.getLatest(node) : NodeData.get(node, version);
+            copy(data.schemData(true), buffer);
         } catch (EOFException e) {
             Bukkit.getLogger().log(Level.INFO, "EOFException ignored");
         } catch (IOException e) {

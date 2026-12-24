@@ -27,6 +27,7 @@ import com.sk89q.worldedit.math.transform.AffineTransform;
 import de.steamwar.fightsystem.ArenaMode;
 import de.steamwar.fightsystem.Config;
 import de.steamwar.fightsystem.FightSystem;
+import de.steamwar.fightsystem.record.EmbeddedSchematic;
 import de.steamwar.fightsystem.record.GlobalRecorder;
 import de.steamwar.fightsystem.states.FightState;
 import de.steamwar.fightsystem.states.StateDependent;
@@ -34,6 +35,7 @@ import de.steamwar.fightsystem.utils.ColorConverter;
 import de.steamwar.fightsystem.utils.Region;
 import de.steamwar.fightsystem.utils.WorldeditWrapper;
 import de.steamwar.fightsystem.winconditions.Winconditions;
+import de.steamwar.sql.NodeData;
 import de.steamwar.sql.SchematicData;
 import de.steamwar.sql.SchematicNode;
 import de.steamwar.sql.SchematicType;
@@ -64,6 +66,16 @@ public class FightSchematic extends StateDependent {
     @Getter
     private Clipboard clipboard = null;
     private int schematic = 0;
+    /**
+     * The played revision of the schematic, 0 if unknown. Always unknown in replays, see {@link #contentHash}.
+     */
+    @Getter
+    private int version = 0;
+    /**
+     * Identifies the content embedded in a replay, null outside of replays and for replays without embedded schematics
+     */
+    @Getter
+    private byte[] contentHash = null;
 
     public FightSchematic(FightTeam team, boolean usedRotate) {
         super(!Config.adminReplay(), FightState.PostSchemSetup);
@@ -92,8 +104,11 @@ public class FightSchematic extends StateDependent {
 
     public void setSchematic(SchematicNode schem, int revision) {
         schematic = schem.getId();
+        int playedRevision = revision < 1 ? NodeData.getRevisions(schem) : revision;
+        version = Config.ReplayID == 0 ? playedRevision : 0;
+        contentHash = null;
         try {
-            clipboard = new SchematicData(schem, revision).load();
+            clipboard = new SchematicData(schem, playedRevision).load();
 
             if (schem.replaceColor()) replaceTeamColor(clipboard);
         } catch (IOException e) {
@@ -102,13 +117,17 @@ public class FightSchematic extends StateDependent {
         }
     }
 
-    public void setSchematic(int schemId, Clipboard clipboard) {
+    public void setSchematic(int schemId, EmbeddedSchematic embedded) {
         this.schematic = schemId;
-        this.clipboard = clipboard;
+        this.version = 0;
+        this.contentHash = embedded.contentHash();
+        this.clipboard = embedded.clipboard();
     }
 
     public void reset() {
         schematic = 0;
+        version = 0;
+        contentHash = null;
         clipboard = null;
     }
 

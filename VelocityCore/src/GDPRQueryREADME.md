@@ -15,7 +15,7 @@ The build worlds are therefore provided for personal use only.
 
 - Provision of SteamWar user functionality (Minecraft account, IP address, BuildWorlds, BuildInventories, BuildMembers,
   Elo, IgnoredPlayers, SchematicMembers, SchematicChecksessions, Schematics, PersonalKits, UserData, UserConfigs)
-- Manual analysis and punishment of player misbehaviour (BannedIPs, log files, Punishments)
+- Manual analysis and punishment of player misbehaviour (BannedIPs, log files, Punishments, SchematicReports)
 - Statistical analysis (Sessions, Fights, SchematicChecksessions)
 - Historical data storage (Fights)
 - Technical error analysis (log files)
@@ -26,7 +26,7 @@ The build worlds are therefore provided for personal use only.
 - SteamWar software
 - SteamWar Administration
 - SteamWar Development
-- SteamWar Moderation (limited to Punishments and SchematicChecksessions)
+- SteamWar Moderation (limited to Punishments, SchematicChecksessions and SchematicReports)
 
 ## Storage duration
 

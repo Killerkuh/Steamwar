@@ -86,6 +86,7 @@ public class GDPRQuery extends SWCommand {
         sqlCSV(user, out, userData, "UserData.csv");
         sqlCSV(user, out, personalKits, "PersonalKits.csv");
         sqlCSV(user, out, schematics, "Schematics.csv");
+        sqlCSV(user, out, schematicReports, "SchematicReports.csv");
 
         personalKits(user, out);
         schematics(user, out);
@@ -113,6 +114,8 @@ public class GDPRQuery extends SWCommand {
     private static final Statement personalKits = new Statement("SELECT GameMode, Name, InUse FROM PersonalKit WHERE UserID = ?");
     private static final Statement personalKitData = new Statement("SELECT GameMode, Name, Inventory, Armor FROM PersonalKit WHERE UserID = ?");
     private static final Statement schematics = new Statement("SELECT NodeName AS SchematicName, ParentNode, LastUpdate, NodeItem, NodeType, NodeRank FROM SchematicNode WHERE NodeOwner = ?");
+    // Only the own reports, the owner of a schematic must not learn who reported it
+    private static final Statement schematicReports = new Statement("SELECT FightId, Version, Rule, Text, Source, Points, Status, CreatedAt FROM SchematicReport WHERE Reporter = ? ORDER BY CreatedAt ASC");
     private static final Statement schematicData = new Statement("SELECT NodeName, ParentNode, NodeFormat, NodeData FROM SchematicNode WHERE NodeOwner = ?");
     private static final Statement userConfig = new Statement("SELECT * FROM UserConfig WHERE User = ?");
 

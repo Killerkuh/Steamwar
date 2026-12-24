@@ -69,7 +69,7 @@ class SchematicReport(id: EntityID<Int>) : IntEntity(id) {
                     it[this.node] = node.id
                     it[this.version] = version
                     it[this.reporter] = reporter.id
-                    it[this.rule] = rule
+                    it[this.rule] = rule.take(255)
                     it[this.text] = text
                     it[this.fight] = fight?.let { id -> EntityID(id, FightTable) }
                     it[this.origin] = source
@@ -112,6 +112,63 @@ class SchematicReport(id: EntityID<Int>) : IntEntity(id) {
             }
 
         /**
+         * @return the open reports against any version, oldest first. After [closeOutdated], those against an older
+         * version belong to one that reached the threshold.
+         */
+        @JvmStatic
+        fun getOpen(node: SchematicNode) =
+            useDb {
+                find { (SchematicReportTable.node eq node.id) and (SchematicReportTable.status eq Status.OPEN) }.orderBy(SchematicReportTable.id to SortOrder.ASC).toList()
+            }
+
+        /**
+         * @param config the game mode of the schematic
+         * @return if the open reports against this version are enough to queue it for a recheck
+         */
+        @JvmStatic
+        fun isThresholdReached(node: SchematicNode, version: Int, config: GameModeConfig<*, *>): Boolean =
+            useDb {
+                val threshold = if (CheckedSchematic.isManuallyApproved(node, version, config.Schematic.Type)) {
+                    config.SelfCheck.ReportThresholdAfterManual
+                } else {
+                    config.SelfCheck.ReportThreshold
+                }
+                getOpenPoints(node, version) >= threshold
+            }
+
+        /**
+         * Closes all open reports against the schematic without a result, for example after a checker approved it.
+         */
+        @JvmStatic
+        fun closeOpen(node: SchematicNode) {
+            useDb {
+                SchematicReportTable.update({ (SchematicReportTable.node eq node.id) and (SchematicReportTable.status eq Status.OPEN) }) {
+                    it[status] = Status.CLOSED
+                }
+            }
+        }
+
+        /**
+         * Closes the open reports against older versions, except for versions that reached the threshold. Points only
+         * count for their own version, so outdated reports have no effect even before this is called.
+         *
+         * @param config the game mode of the schematic
+         */
+        @JvmStatic
+        fun closeOutdated(node: SchematicNode, config: GameModeConfig<*, *>) {
+            useDb {
+                val current = NodeData.getRevisions(node)
+                val outdated = getOpen(node).map { it.version }.distinct()
+                    .filter { it < current && !isThresholdReached(node, it, config) }
+                if (outdated.isEmpty()) return@useDb
+
+                SchematicReportTable.update({ (SchematicReportTable.node eq node.id) and (SchematicReportTable.version inList outdated) and (SchematicReportTable.status eq Status.OPEN) }) {
+                    it[status] = Status.CLOSED
+                }
+            }
+        }
+
+        /**
          * @return how many reports of [reporter] have the [status]
          */
         @JvmStatic
@@ -150,6 +207,15 @@ class SchematicReport(id: EntityID<Int>) : IntEntity(id) {
     enum class Status {
         OPEN,
         CONFIRMED,
+
+        /**
+         * Rejected by a checker, counts against the reporter.
+         */
         UNFOUNDED,
+
+        /**
+         * Expired or closed without a decision about this report, does not count against the reporter.
+         */
+        CLOSED,
     }
 }

@@ -28,6 +28,7 @@ import org.jetbrains.exposed.v1.dao.CompositeEntity
 import org.jetbrains.exposed.v1.dao.CompositeEntityClass
 import org.jetbrains.exposed.v1.javatime.timestamp
 import org.jetbrains.exposed.v1.jdbc.insertIgnore
+import org.jetbrains.exposed.v1.jdbc.select
 import java.sql.Timestamp
 
 object CheckedSchematicTable : CompositeIdTable("CheckedSchematic") {
@@ -112,6 +113,26 @@ class CheckedSchematic(id: EntityID<CompositeID>) : CompositeEntity(id) {
         fun getLastAccepted(node: SchematicNode) =
             useDb {
                 find { (CheckedSchematicTable.nodeId eq node.id) and (CheckedSchematicTable.declineReason eq ACCEPTED) }.orderBy(CheckedSchematicTable.endTime to SortOrder.DESC).limit(1).firstOrNull()
+            }
+
+        /**
+         * @param version the revision of the [NodeData], see [NodeData.getRevisions]
+         * @return if a checker approved exactly this version for the fight type [type]
+         */
+        @JvmStatic
+        fun isManuallyApproved(node: SchematicNode, version: Int, type: SchematicType): Boolean =
+            useDb {
+                val created = NodeDataTable.select(NodeDataTable.createdAt)
+                    .where { NodeDataTable.nodeId eq node.id }
+                    .orderBy(NodeDataTable.createdAt to SortOrder.ASC)
+                    .limit(2).offset(version - 1L)
+                    .map { it[NodeDataTable.createdAt].value }
+                if (created.isEmpty()) return@useDb false
+
+                // A check belongs to the version that was the newest one when it started
+                find { (CheckedSchematicTable.nodeId eq node.id) and (CheckedSchematicTable.declineReason eq ACCEPTED) and (CheckedSchematicTable.nodeType eq type.toDB()) and (CheckedSchematicTable.kind eq Kind.MANUAL) }
+                    .map { it.startTimeId.value }
+                    .any { it >= created[0] && (created.size == 1 || it < created[1]) }
             }
 
         @JvmStatic

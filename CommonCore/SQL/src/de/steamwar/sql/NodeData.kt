@@ -69,7 +69,7 @@ class NodeData(id: EntityID<CompositeID>) : CompositeEntity(id) {
         @JvmStatic
         fun get(node: SchematicNode, revision: Int) =
             useDb {
-                find { NodeDataTable.nodeId eq node.nodeId }.orderBy(NodeDataTable.createdAt to SortOrder.ASC).toList().get(revision - 1)
+                find { NodeDataTable.nodeId eq node.nodeId }.orderBy(NodeDataTable.createdAt to SortOrder.ASC).limit(1).offset(revision - 1L).single()
             }
 
         @JvmStatic

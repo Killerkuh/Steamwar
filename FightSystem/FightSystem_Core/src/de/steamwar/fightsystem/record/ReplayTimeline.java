@@ -19,8 +19,6 @@
 
 package de.steamwar.fightsystem.record;
 
-import com.sk89q.worldedit.extent.clipboard.Clipboard;
-import de.steamwar.core.worldedit.WorldEditWrapper;
 import de.steamwar.fightsystem.Config;
 import de.steamwar.fightsystem.utils.Message;
 import de.steamwar.sql.SteamwarUser;
@@ -48,7 +46,6 @@ import java.io.BufferedInputStream;
 import java.io.DataInputStream;
 import java.io.EOFException;
 import java.io.File;
-import java.io.FilterInputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.ArrayList;
@@ -305,13 +302,13 @@ public class ReplayTimeline {
                     case 0xb2 -> current.teamsEvent = new TeamsEvent(in.readInt(), in.readInt());
                     case 0xb3 -> {
                         int schemId = in.readInt();
-                        Clipboard clipboard = readEmbeddedClipboard(in);
-                        current.addSchemPaste(new SchemPasteOp(true, schemId, clipboard, blueChangeRotate));
+                        EmbeddedSchematic embedded = EmbeddedSchematic.read(in);
+                        current.addSchemPaste(new SchemPasteOp(true, schemId, embedded, blueChangeRotate));
                     }
                     case 0xb4 -> {
                         int schemId = in.readInt();
-                        Clipboard clipboard = readEmbeddedClipboard(in);
-                        current.addSchemPaste(new SchemPasteOp(false, schemId, clipboard, redChangeRotate));
+                        EmbeddedSchematic embedded = EmbeddedSchematic.read(in);
+                        current.addSchemPaste(new SchemPasteOp(false, schemId, embedded, redChangeRotate));
                     }
                     case 0xb5 -> blueChangeRotate = in.readBoolean();
                     case 0xb6 -> redChangeRotate = in.readBoolean();
@@ -413,7 +410,7 @@ public class ReplayTimeline {
                     case 0xa4, 0xa5, 0xc5 -> skipMessage(in);
                     case 0xb3, 0xb4 -> {
                         in.skipNBytes(4);
-                        readEmbeddedClipboard(in);
+                        EmbeddedSchematic.read(in);
                     }
                     case 0xb5, 0xb6 -> in.skipNBytes(1);
                     case 0xc1 -> {
@@ -485,15 +482,6 @@ public class ReplayTimeline {
             }
         }
         return keyframes;
-    }
-
-    private static Clipboard readEmbeddedClipboard(DataInputStream in) throws IOException {
-        return WorldEditWrapper.impl.getClipboard(new FilterInputStream(in) {
-            @Override
-            public void close() {
-                // FAWE calls close on the stream
-            }
-        });
     }
 
     private static PlayerProfile loadUserProfile(int userId) {
@@ -634,14 +622,14 @@ public class ReplayTimeline {
 
         private final boolean blue;
         private final int schemId;
-        private final Clipboard clipboard;
+        private final EmbeddedSchematic embedded;
         private final boolean changeRotate;
         private BlockDelta capturedDelta = BlockDelta.EMPTY;
 
-        SchemPasteOp(boolean blue, int schemId, Clipboard clipboard, boolean changeRotate) {
+        SchemPasteOp(boolean blue, int schemId, EmbeddedSchematic embedded, boolean changeRotate) {
             this.blue = blue;
             this.schemId = schemId;
-            this.clipboard = clipboard;
+            this.embedded = embedded;
             this.changeRotate = changeRotate;
         }
 
@@ -653,8 +641,8 @@ public class ReplayTimeline {
             return schemId;
         }
 
-        public Clipboard clipboard() {
-            return clipboard;
+        public EmbeddedSchematic embedded() {
+            return embedded;
         }
 
         public boolean changeRotate() {
