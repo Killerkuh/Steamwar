@@ -60,6 +60,22 @@ object SchemCheckEscalation {
                 SchematicReport.isThresholdReached(node, NodeData.getRevisions(node), config))
 
     /**
+     * @param config the game mode of the submitted [node]
+     * @return whether the owner can withdraw [node] and approve it themselves instead of waiting for a checker. False if
+     * they already did a self check of this version, then a checker has to look at it.
+     */
+    @JvmStatic
+    fun canReplaceManualCheck(node: SchematicNode, config: GameModeConfig<*, *>): Boolean {
+        if (!config.SelfCheck.Enabled || config.isAfterDeadline) return false
+        // Prepared schematics are extended, a checker has to compare both versions
+        if (!node.schemtype.check() || node.isLocked() || node.isPrepared()) return false
+
+        val owner = SteamwarUser.byId(node.owner) ?: return false
+        if (isActive(owner) || Punishment.getPunsihmentOfPlayer(node.owner, Punishment.PunishmentType.NoSchemSubmitting)?.isCurrent() == true) return false
+        return SchematicIndex.get(node, NodeData.getRevisions(node)).none { it.source == SchematicIndex.Source.SELF_CHECK }
+    }
+
+    /**
      * Gives [user] the next step. A running punishment is never shortened, a permanent one stays as it is.
      *
      * @return the new punishment, or null if the user is already punished permanently

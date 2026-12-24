@@ -245,6 +245,7 @@ public class SchematicCommandUtils {
                 if (node.isLocked()) {
                     SchematicSystem.MESSAGE.sendPrefixless("UTIL_INFO_LOCKED", player, SchematicSystem.MESSAGE.parse(GUI.lockStatus(node), player));
                 }
+                sendSelfCheckHint(player, node);
             } else {
                 SchematicSystem.MESSAGE.sendPrefixless("UTIL_INFO_TYPE", player, node.getSchemtype().name());
             }
@@ -451,6 +452,7 @@ public class SchematicCommandUtils {
 
             if (node.getSchemtype().check()) {
                 SchematicSystem.MESSAGE.send("UTIL_TYPE_FIGHT_ALREADY", player);
+                sendSelfCheckHint(player, node);
                 return;
             }
 
@@ -492,6 +494,22 @@ public class SchematicCommandUtils {
 
         SchematicSystem.MESSAGE.send("UTIL_LOCKED", player);
         return true;
+    }
+
+    /**
+     * Tells the owner of a submitted schematic that they do not have to wait for a checker.
+     */
+    private static void sendSelfCheckHint(Player player, SchematicNode node) {
+        if (!canReplaceManualCheck(node)) return;
+
+        SchematicSystem.MESSAGE.sendPrefixless("UTIL_INFO_SELFCHECK", player, SchematicSystem.MESSAGE.parse("UTIL_INFO_SELFCHECK_HOVER", player),
+                new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/schem withdraw " + node.generateBreadcrumbs(getUser(player))));
+    }
+
+    static boolean canReplaceManualCheck(SchematicNode node) {
+        if (node.isDir() || !node.getSchemtype().check()) return false;
+
+        return SchemCheckEscalation.canReplaceManualCheck(node, GameModeConfig.getBySchematicType(node.getSchemtype()));
     }
 
     /**

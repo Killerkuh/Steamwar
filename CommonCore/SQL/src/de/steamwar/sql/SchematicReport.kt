@@ -128,7 +128,9 @@ class SchematicReport(id: EntityID<Int>) : IntEntity(id) {
         @JvmStatic
         fun isThresholdReached(node: SchematicNode, version: Int, config: GameModeConfig<*, *>): Boolean =
             useDb {
-                val threshold = if (CheckedSchematic.isManuallyApproved(node, version, config.Schematic.Type)) {
+                // Schematics approved before the self check existed have no entry that matches the version for sure
+                val manuallyApproved = node.approvalState == SchematicNode.ApprovalState.MANUAL_APPROVED && version == NodeData.getRevisions(node)
+                val threshold = if (manuallyApproved || CheckedSchematic.isManuallyApproved(node, version, config.Schematic.Type)) {
                     config.SelfCheck.ReportThresholdAfterManual
                 } else {
                     config.SelfCheck.ReportThreshold

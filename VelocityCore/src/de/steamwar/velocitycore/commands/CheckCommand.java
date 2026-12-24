@@ -285,7 +285,7 @@ public class CheckCommand extends SWCommand {
     }
 
     /**
-     * Takes a locked schematic out of the queue. The proxy does this and not the game server, because it knows the
+     * Takes a submitted or locked schematic out of the queue. The proxy does this and not the game server, because it knows the
      * running checks and caches the punishments.
      *
      * @param rejectionAccepted if the owner was told that the withdrawal counts like a declined schematic
@@ -293,8 +293,8 @@ public class CheckCommand extends SWCommand {
     public static void withdraw(SteamwarUser owner, int schematicId, boolean rejectionAccepted) {
         Chatter chatter = Chatter.of(owner);
         SchematicNode schematic = SchematicNode.byId(schematicId);
-        if (schematic == null || schematic.getOwner() != owner.getId() || !schematic.awaitsCheck() || !schematic.isLocked()) {
-            chatter.system("CHECK_WITHDRAW_NOT_LOCKED");
+        if (schematic == null || schematic.getOwner() != owner.getId() || !schematic.awaitsCheck()) {
+            chatter.system("CHECK_WITHDRAW_NOT_WAITING");
             return;
         }
         if (currentSchems.containsKey(schematicId)) {
@@ -303,19 +303,22 @@ public class CheckCommand extends SWCommand {
         }
 
         // The lock can have changed since the owner opened the GUI
-        boolean rejection = SchemCheckEscalation.isWithdrawalRejection(schematic, GameModeConfig.getBySchematicType(schematic.getSchemtype()));
+        GameModeConfig<String, String> mode = GameModeConfig.getBySchematicType(schematic.getSchemtype());
+        boolean rejection = SchemCheckEscalation.isWithdrawalRejection(schematic, mode);
         if (rejection && !rejectionAccepted) {
             chatter.system("CHECK_WITHDRAW_REJECTION");
             return;
         }
+        boolean selfCheck = SchemCheckEscalation.canReplaceManualCheck(schematic, mode);
         if (!schematic.withdraw()) {
-            chatter.system("CHECK_WITHDRAW_NOT_LOCKED");
+            chatter.system("CHECK_WITHDRAW_NOT_WAITING");
             return;
         }
 
         // The reports stay open, they still count if the same version is submitted again
         schematic.setPrepared(false);
         chatter.system("CHECK_WITHDRAWN", schematic.getName());
+        if (selfCheck) chatter.system("CHECK_WITHDRAWN_SELFCHECK");
         if (rejection) {
             PunishmentCommand.escalateSchemCheck(owner, chatter.parseToPlain("CHECK_WITHDRAWN_REASON", schematic.getName()));
         }

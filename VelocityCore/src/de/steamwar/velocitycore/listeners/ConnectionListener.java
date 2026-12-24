@@ -40,6 +40,7 @@ import de.steamwar.sql.SchematicType;
 import de.steamwar.sql.SteamwarUser;
 import de.steamwar.sql.UserPerm;
 import de.steamwar.velocitycore.LobbyManager;
+import de.steamwar.velocitycore.SelfCheckHint;
 import de.steamwar.velocitycore.commands.*;
 import de.steamwar.velocitycore.discord.DiscordBot;
 import de.steamwar.velocitycore.discord.util.DiscordRanks;
@@ -120,6 +121,7 @@ public class ConnectionListener extends BasicListener {
 
             checkedSchematic.setSeen(true);
         }
+        SelfCheckHint.send(chatter);
 
         if (newPlayers.contains(player.getUniqueId())) {
             Chatter.broadcast().system("JOIN_FIRST", player);

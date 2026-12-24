@@ -39,6 +39,7 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
+import static de.steamwar.schematicsystem.commands.schematiccommand.SchematicCommandUtils.canReplaceManualCheck;
 import static de.steamwar.schematicsystem.commands.schematiccommand.SchematicCommandUtils.getUser;
 
 public class GUI {
@@ -138,6 +139,9 @@ public class GUI {
                 inv.setItem(1, Material.CLOCK, SchematicSystem.MESSAGE.parse("GUI_INFO_STATUS", player, node.getSchemtype().name()), Collections.singletonList(SchematicSystem.MESSAGE.parse(lockStatus(node), player)), false, click -> {
                 });
                 inv.setItem(2, Material.BARRIER, SchematicSystem.MESSAGE.parse("GUI_INFO_WITHDRAW", player), click -> withdraw(player, node));
+            }
+            if (canReplaceManualCheck(node)) {
+                inv.setItem(1, Material.WRITABLE_BOOK, SchematicSystem.MESSAGE.parse("GUI_INFO_SELFCHECK", player), Arrays.asList(SchematicSystem.MESSAGE.parse("GUI_INFO_SELFCHECK_WITHDRAW", player), SchematicSystem.MESSAGE.parse("GUI_INFO_SELFCHECK_SUBMIT", player), SchematicSystem.MESSAGE.parse("GUI_INFO_SELFCHECK_COST", player), SchematicSystem.MESSAGE.parse("CLICK", player)), false, click -> withdraw(player, node));
             }
             Material mat = SWItem.getMaterial(node.getItem());
 
@@ -253,13 +257,13 @@ public class GUI {
     }
 
     /**
-     * Asks before withdrawing a locked schematic. The proxy withdraws it, see {@link WithdrawSchemPacket}.
+     * Asks before withdrawing a submitted or locked schematic. The proxy withdraws it, see {@link WithdrawSchemPacket}.
      */
     public static void withdraw(Player p, SchematicNode schem) {
         // The lock can have changed since the schematic was listed
         SchematicNode node = SchematicNode.getSchematicNode(schem.getId());
-        if (node == null || !node.isLocked()) {
-            SchematicSystem.MESSAGE.send("COMMAND_WITHDRAW_NOT_LOCKED", p);
+        if (node == null || !node.awaitsCheck()) {
+            SchematicSystem.MESSAGE.send("COMMAND_WITHDRAW_NOT_WAITING", p);
             return;
         }
 

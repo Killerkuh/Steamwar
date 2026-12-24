@@ -539,15 +539,17 @@ class SchematicNode(id: EntityID<Int>) : IntEntity(id) {
         }
 
     /**
-     * Takes a locked schematic out of the queue, it goes back to [SchematicType.Normal]. Type and [approvalState] of this
-     * instance are not updated.
+     * Takes a submitted or locked schematic out of the queue, it goes back to [SchematicType.Normal]. Type and
+     * [approvalState] of this instance are not updated.
      *
-     * @return `false` if the schematic is not locked anymore
+     * @return `false` if the schematic does not wait for a check anymore
      */
     fun withdraw(): Boolean =
         useDb {
+            val checkTypes = SchematicType.values().filter { it.check() }.map { it.toDB() }
             SchematicNodeTable.update({
-                (SchematicNodeTable.id eq nodeId) and (SchematicNodeTable.approvalState inList listOf(ApprovalState.QUEUED_SOFT, ApprovalState.QUEUED_HARD))
+                (SchematicNodeTable.id eq nodeId) and
+                        ((SchematicNodeTable.type inList checkTypes) or (SchematicNodeTable.approvalState inList listOf(ApprovalState.QUEUED_SOFT, ApprovalState.QUEUED_HARD)))
             }) {
                 it[type] = SchematicType.Normal.toDB()
                 it[approvalState] = ApprovalState.NONE
