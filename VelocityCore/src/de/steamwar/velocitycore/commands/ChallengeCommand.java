@@ -70,8 +70,7 @@ public class ChallengeCommand extends SWCommand {
     public static void startDuel(Player blue, Player red, GameModeConfig<String, String> mode, String map) {
         challenges.remove(blue);
         challenges.remove(red);
-        FightQueue.fightStarts(blue);
-        FightQueue.fightStarts(red);
+        FightQueue.fightStarts(blue, red);
 
         new ServerStarter().arena(mode, map).blueLeader(blue).redLeader(red).callback(
                 arena -> Chatter.broadcast().system("CHALLENGE_BROADCAST", new Message("CHALLENGE_BROADCAST_HOVER"), ClickEvent.runCommand("/arena " + arena.getServer().getName()), mode.GameName, blue, red)
