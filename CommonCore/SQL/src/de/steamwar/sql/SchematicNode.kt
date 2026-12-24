@@ -29,6 +29,7 @@ import org.jetbrains.exposed.v1.dao.IntEntityClass
 import org.jetbrains.exposed.v1.javatime.CurrentTimestamp
 import org.jetbrains.exposed.v1.javatime.timestamp
 import org.jetbrains.exposed.v1.jdbc.insertAndGetId
+import org.jetbrains.exposed.v1.jdbc.update
 import java.sql.Timestamp
 import java.util.*
 import java.util.function.Consumer
@@ -479,6 +480,25 @@ class SchematicNode(id: EntityID<Int>) : IntEntity(id) {
             useDb {
                 nodeType = type.toDB()
                 nodeApprovalState = approvalState
+            }
+        }
+
+    /**
+     * Queues the schematic for a recheck, it stays playable. The check and the change happen in one step, so
+     * concurrent calls from different servers queue it only once. [approvalState] of this instance is not updated.
+     *
+     * @param type the fight type the schematic was used as
+     * @return `false` if the schematic is already queued or does not have the [type] anymore
+     */
+    fun queueSoft(type: SchematicType): Boolean =
+        checkDir {
+            useDb {
+                SchematicNodeTable.update({
+                    (SchematicNodeTable.id eq nodeId) and (SchematicNodeTable.type eq type.toDB()) and
+                            (SchematicNodeTable.approvalState notInList listOf(ApprovalState.QUEUED_SOFT, ApprovalState.QUEUED_HARD))
+                }) {
+                    it[approvalState] = ApprovalState.QUEUED_SOFT
+                } > 0
             }
         }
 

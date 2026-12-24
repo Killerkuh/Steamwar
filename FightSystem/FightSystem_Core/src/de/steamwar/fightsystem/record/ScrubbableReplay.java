@@ -663,8 +663,8 @@ public class ScrubbableReplay implements Listener, ReplaySession {
         FightSchematic schematic = team.getFightSchematic();
         schematic.setChangeRotate(paste.changeRotate());
 
-        if (paste.clipboard() != null) {
-            schematic.setSchematic(paste.schemId(), paste.clipboard());
+        if (paste.embedded() != null) {
+            schematic.setSchematic(paste.schemId(), paste.embedded());
         } else {
             SchematicNode node = SchematicNode.getSchematicNode(paste.schemId());
             if (node == null) {

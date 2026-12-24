@@ -19,9 +19,7 @@
 
 package de.steamwar.fightsystem.record;
 
-import com.sk89q.worldedit.extent.clipboard.Clipboard;
 import de.steamwar.core.BlockIds;
-import de.steamwar.core.worldedit.WorldEditWrapper;
 import de.steamwar.entity.REntity;
 import de.steamwar.entity.REntityServer;
 import de.steamwar.entity.RPlayer;
@@ -67,7 +65,6 @@ import org.bukkit.scheduler.BukkitTask;
 
 import java.io.DataInputStream;
 import java.io.EOFException;
-import java.io.FilterInputStream;
 import java.io.IOException;
 import java.util.*;
 import java.util.logging.Level;
@@ -593,14 +590,9 @@ public class PacketProcessor implements Listener, ReplaySession {
 
     private void pasteEmbeddedSchem(FightTeam team) throws IOException {
         int schemId = source.readInt();
-        Clipboard clipboard = WorldEditWrapper.impl.getClipboard(new FilterInputStream(source) {
-            @Override
-            public void close() {
-                // FAWE 1.12 calls close...
-            }
-        });
+        EmbeddedSchematic embedded = EmbeddedSchematic.read(source);
 
-        execSync(() -> team.pasteSchem(schemId, clipboard));
+        execSync(() -> team.pasteSchem(schemId, embedded));
     }
 
     private void rotateSchem(FightTeam team) throws IOException {

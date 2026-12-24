@@ -82,6 +82,9 @@ public class WhoisCommand extends SWCommand {
 
             sender.system("WHOIS_PERMS", user.perms().stream().map(Enum::name).collect(Collectors.joining(", ")));
         }
+        if (sender.user().hasPerm(UserPerm.MODERATION)) {
+            sendReportRate(sender, user);
+        }
 
         Player target = VelocityCore.getProxy().getPlayer(user.getUUID()).orElse(null);
         Timestamp firstJoin = user.getFirstjoin();
@@ -138,6 +141,14 @@ public class WhoisCommand extends SWCommand {
         if (!isPunished) {
             sender.system(all ? "WHOIS_NO_ALL_PUNISHMENT" : "WHOIS_NO_PUNISHMENT");
         }
+    }
+
+    private void sendReportRate(Chatter sender, SteamwarUser user) {
+        long unfounded = SchematicReport.count(user, SchematicReport.Status.UNFOUNDED);
+        long decided = unfounded + SchematicReport.count(user, SchematicReport.Status.CONFIRMED);
+        if (decided == 0) return;
+
+        sender.system("WHOIS_UNFOUNDED_REPORTS", unfounded, decided, Math.round(100.0 * unfounded / decided));
     }
 
     private Message duration(Chatter sender, Timestamp timestamp, boolean perma) {

@@ -32,6 +32,7 @@ import de.steamwar.fightsystem.listener.FightScoreboard;
 import de.steamwar.fightsystem.listener.Permanent;
 import de.steamwar.fightsystem.listener.PersonalKitCreator;
 import de.steamwar.fightsystem.listener.TeamArea;
+import de.steamwar.fightsystem.record.EmbeddedSchematic;
 import de.steamwar.fightsystem.states.FightState;
 import de.steamwar.fightsystem.states.OneShotStateDependent;
 import de.steamwar.fightsystem.states.StateDependent;
@@ -413,8 +414,8 @@ public class FightTeam {
         testPasteAction();
     }
 
-    public void pasteSchem(int schemId, Clipboard clipboard) {
-        this.schematic.setSchematic(schemId, clipboard);
+    public void pasteSchem(int schemId, EmbeddedSchematic embedded) {
+        this.schematic.setSchematic(schemId, embedded);
         testPasteAction();
     }
 

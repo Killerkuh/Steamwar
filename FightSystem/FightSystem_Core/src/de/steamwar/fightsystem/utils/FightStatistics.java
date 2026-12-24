@@ -23,6 +23,7 @@ import de.steamwar.fightsystem.ArenaMode;
 import de.steamwar.fightsystem.Config;
 import de.steamwar.fightsystem.FightSystem;
 import de.steamwar.fightsystem.countdown.Countdown;
+import de.steamwar.fightsystem.events.FightSavedEvent;
 import de.steamwar.fightsystem.fight.Fight;
 import de.steamwar.fightsystem.fight.FightPlayer;
 import de.steamwar.fightsystem.fight.FightTeam;
@@ -117,6 +118,7 @@ public class FightStatistics {
         try {
             int fightId = create(gameMode, Config.world.getName(), starttime, remainingTime,
                     blueLeader, redLeader, blueSchem, redSchem, win, windescription);
+            Bukkit.getPluginManager().callEvent(new FightSavedEvent(fightId));
 
             for (FightPlayer fp : Fight.getBlueTeam().getPlayers()) {
                 savePlayerStats(fp, fightId);
