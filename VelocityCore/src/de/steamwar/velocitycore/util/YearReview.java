@@ -249,13 +249,27 @@ public record YearReview(int year, List<PlayedSession> sessions, List<PlayedFigh
                 .toList();
     }
 
+    /**
+     * The first title that fits, so the ones many players reach have to stay at the end.
+     */
     public Title title() {
         if (longestWinStreak() >= 10) return Title.UNSTOPPABLE;
+        if (checksAsChecker >= 50) return Title.INSPECTOR;
         if (schematicChecks.accepted() >= 5) return Title.ENGINEER;
         if (fights.size() >= 100) return Title.GLADIATOR;
+        if (mostAttempts().filter(schematic -> schematic.checks() >= 5).isPresent()) return Title.PERFECTIONIST;
+        if (fights.size() >= 20 && topTeammates(1).stream().anyMatch(teammate -> teammate.together() * 2 >= fights.size())) return Title.INSEPARABLE;
+        if (fights.size() >= 10 && fightsSurvived() * 4 <= fights.size()) return Title.CANNON_FODDER;
+        if (activity.undos() >= 500) return Title.INDECISIVE;
+        if (activity.visitors().size() >= 20) return Title.INNKEEPER;
+        if (activity.buildTime().others() >= 10 * 3600 && activity.buildTime().others() > activity.buildTime().own()) return Title.TOURIST;
+        if (activity.chat().ggs() >= 50) return Title.GOOD_SPORT;
+        if (activity.chat().messages() >= 2000) return Title.CHATTERBOX;
+        if (longestSession() >= 8 * 3600) return Title.MARATHON_RUNNER;
         if (fights.size() >= 10 && fightsLed() * 2 >= fights.size()) return Title.COMMANDER;
         if (sessions.size() >= 10 && nightJoins() * 2 > sessions.size()) return Title.NIGHT_OWL;
         if (hoursPlayed() >= 50) return Title.REGULAR;
+        if (longestBreak().orElse(0) >= Duration.ofDays(90).getSeconds()) return Title.COMEBACK;
         return Title.RECRUIT;
     }
 
@@ -302,11 +316,22 @@ public record YearReview(int year, List<PlayedSession> sessions, List<PlayedFigh
 
     public enum Title {
         UNSTOPPABLE,
+        INSPECTOR,
         ENGINEER,
         GLADIATOR,
+        PERFECTIONIST,
+        INSEPARABLE,
+        CANNON_FODDER,
+        INDECISIVE,
+        INNKEEPER,
+        TOURIST,
+        GOOD_SPORT,
+        CHATTERBOX,
+        MARATHON_RUNNER,
         COMMANDER,
         NIGHT_OWL,
         REGULAR,
+        COMEBACK,
         RECRUIT
     }
 
