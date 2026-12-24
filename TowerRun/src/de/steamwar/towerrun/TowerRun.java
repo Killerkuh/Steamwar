@@ -25,6 +25,7 @@ import de.steamwar.linkage.AbstractLinker;
 import de.steamwar.linkage.LinkedInstance;
 import de.steamwar.linkage.SpigotLinker;
 import de.steamwar.message.Message;
+import de.steamwar.message.MessageBundle;
 import de.steamwar.towerrun.config.WorldConfig;
 import de.steamwar.towerrun.countdowns.GameCountdown;
 import de.steamwar.towerrun.generator.TowerGenerator;
@@ -38,7 +39,7 @@ public class TowerRun extends JavaPlugin {
     private static TowerRun instance;
 
     @Getter
-    private static Message message;
+    private static MessageBundle messages;
 
     @Getter
     private static TowerGenerator towerGenerator = null;
@@ -51,7 +52,7 @@ public class TowerRun extends JavaPlugin {
     @Override
     public void onEnable() {
         instance = this;
-        message = new Message("TowerRun", getClassLoader());
+        messages = new MessageBundle("TowerRun", getClassLoader());
 
         if (WorldConfig.TOWER_GENERATOR_CONFIG != null) {
             towerGenerator = new TowerGenerator(WorldConfig.TOWER_GENERATOR_CONFIG);
@@ -62,6 +63,8 @@ public class TowerRun extends JavaPlugin {
             WorldIdentifier.setArena(arenaMap);
         }
 
+        // SWCommand still needs the old Message, no command uses it to send texts of this module
+        Message message = new Message("TowerRun", getClassLoader());
         SpigotLinker spigotLinker = new SpigotLinker(this, message) {
             @Override
             protected void linkObject(Object any) {

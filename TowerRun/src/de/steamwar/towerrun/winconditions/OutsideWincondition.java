@@ -24,6 +24,9 @@ import de.steamwar.towerrun.config.Config;
 import de.steamwar.towerrun.config.WorldConfig;
 import de.steamwar.towerrun.game.TowerRunGame;
 import de.steamwar.towerrun.game.TowerRunPlayer;
+import net.kyori.adventure.audience.Audience;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -69,7 +72,7 @@ public abstract class OutsideWincondition extends WinCondition {
         TowerRunGame.PLAYERS_ESCAPED.add(towerRunPlayer);
         TowerRunGame.PLAYERS_ALIVE.remove(towerRunPlayer);
         towerRunPlayer.player().setGameMode(GameMode.SPECTATOR);
-        TowerRun.getMessage().broadcast("PLAYER_ESCAPE", towerRunPlayer.player().getName());
+        TowerRun.getMessages().send("PLAYER_ESCAPE", Audience.audience(Bukkit.getOnlinePlayers()), Placeholder.unparsed("player", towerRunPlayer.player().getName()));
         if (TowerRunGame.PLAYERS_ESCAPED.size() == 1) {
             TowerRun.getGameCountdown().setTime(Config.GAME_ESCAPE_TIMER);
         }

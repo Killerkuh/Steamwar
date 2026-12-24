@@ -45,7 +45,7 @@ public class StartCommand extends SWCommand {
             countdown.setOverride(true);
             countdown.setTime(10);
         }
-        TowerRun.getMessage().send("COMMAND_START", player);
+        TowerRun.getMessages().send("COMMAND_START", player);
     }
 
     @ClassValidator(value = Player.class, local = true)

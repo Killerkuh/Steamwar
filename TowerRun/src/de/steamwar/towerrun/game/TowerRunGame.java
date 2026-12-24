@@ -27,6 +27,11 @@ import de.steamwar.towerrun.config.WorldConfig;
 import de.steamwar.towerrun.state.GameState;
 import de.steamwar.towerrun.state.GameStates;
 import lombok.experimental.UtilityClass;
+import net.kyori.adventure.audience.Audience;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
+import net.kyori.adventure.title.Title;
 import net.minecraft.world.level.chunk.LevelChunk;
 import org.bukkit.*;
 import org.bukkit.craftbukkit.CraftWorld;
@@ -76,7 +81,7 @@ public class TowerRunGame {
             });
             GameState.nextState();
             generateLava();
-            TowerRun.getMessage().broadcast("GAME_START");
+            TowerRun.getMessages().send("GAME_START", Audience.audience(Bukkit.getOnlinePlayers()));
 
             for (Location door : WorldConfig.DOORS) {
                 door.getBlock().setType(Material.AIR);
@@ -111,7 +116,7 @@ public class TowerRunGame {
     public static void tie() {
         Bukkit.getOnlinePlayers().forEach(player -> player.setGameMode(GameMode.SPECTATOR));
         PLAYERS_ALIVE.clear();
-        Bukkit.getOnlinePlayers().forEach(player -> player.sendTitle(TowerRun.getMessage().parse("GAME_TIE", player), "", 10, 70, 20));
+        Bukkit.getOnlinePlayers().forEach(player -> player.showTitle(Title.title(TowerRun.getMessages().parse("GAME_TIE", player), Component.empty())));
         GameState.nextState();
 
         if (Config.event()) {
@@ -123,9 +128,10 @@ public class TowerRunGame {
         Bukkit.getOnlinePlayers().forEach(player -> player.setGameMode(GameMode.SPECTATOR));
         PLAYERS_ALIVE.clear();
         tPlayer.player().setGameMode(GameMode.SPECTATOR);
-        TowerRun.getMessage().broadcast("GAME_WIN", tPlayer.player().getName());
+        TagResolver winner = Placeholder.unparsed("player", tPlayer.player().getName());
+        TowerRun.getMessages().send("GAME_WIN", Audience.audience(Bukkit.getOnlinePlayers()), winner);
         Bukkit.getOnlinePlayers().forEach(player -> {
-            player.sendTitle(TowerRun.getMessage().parse("GAME_WIN", player, tPlayer.player().getName()), "", 10, 70, 20);
+            player.showTitle(Title.title(TowerRun.getMessages().parse("GAME_WIN_TITLE", player, winner), Component.empty()));
             player.playSound(player.getLocation(), Sound.ENTITY_ENDER_DRAGON_DEATH, 1, 1);
         });
         GameState.nextState();

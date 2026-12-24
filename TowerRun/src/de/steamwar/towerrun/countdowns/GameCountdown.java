@@ -24,6 +24,9 @@ import de.steamwar.towerrun.TowerRun;
 import de.steamwar.towerrun.config.Config;
 import de.steamwar.towerrun.game.TowerRunGame;
 import de.steamwar.towerrun.state.GameStates;
+import net.kyori.adventure.audience.Audience;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import org.bukkit.Bukkit;
 
 import java.util.EnumSet;
 
@@ -60,7 +63,7 @@ public class GameCountdown extends Countdown {
         int timeMinutes = Math.floorDiv(time, 60);
         int timeSeconds = time % 60;
 
-        TowerRun.getMessage().broadcastActionbar("GAME_TIME", String.format("%02d", timeMinutes), String.format("%02d", timeSeconds));
+        TowerRun.getMessages().sendActionBar("GAME_TIME", Audience.audience(Bukkit.getOnlinePlayers()), Placeholder.unparsed("time", String.format("%02d:%02d", timeMinutes, timeSeconds)));
     }
 
     @Override

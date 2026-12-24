@@ -1,0 +1,75 @@
+/*
+ *   This file is a part of the SteamWar software.
+ *
+ *   Copyright (C) 2026 SteamWar.de-Serverteam
+ *
+ *   This program is free software: you can redistribute it and/or modify
+ *   it under the terms of the GNU Affero General Public License as published by
+ *   the Free Software Foundation, either version 3 of the License, or
+ *   (at your option) any later version.
+ *
+ *   This program is distributed in the hope that it will be useful,
+ *   but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ *   GNU Affero General Public License for more details.
+ *
+ *   You should have received a copy of the GNU Affero General Public License
+ *   along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package de.steamwar.message;
+
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.minimessage.MiniMessage;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.junit.Test;
+
+import java.io.IOException;
+import java.util.Locale;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
+
+public class MessageBundleTest {
+
+    private final MessageBundle messages = new MessageBundle("Valid", getClass().getClassLoader());
+
+    @Test
+    public void insertsPrefixWithoutColoringTheText() {
+        assertEquals(
+                MiniMessage.miniMessage().deserialize("<yellow>Test</yellow> <gray>Hello <yellow>Lixfel").compact(),
+                messages.parse("GREETING", Locale.ENGLISH, Placeholder.unparsed("player", "Lixfel")).compact()
+        );
+    }
+
+    @Test
+    public void keepsTagsInUserInputAsText() {
+        Component message = messages.parse("GREETING", Locale.ENGLISH, Placeholder.unparsed("player", "<red>'{0}"));
+        assertEquals("Test Hello <red>'{0}", plain(message));
+    }
+
+    @Test
+    public void usesBaseFileInsteadOfDefaultLocale() {
+        Locale defaultLocale = Locale.getDefault();
+        Locale.setDefault(Locale.GERMANY);
+        try {
+            assertEquals("Test Hello ", plain(messages.parse("GREETING", Locale.ENGLISH, Placeholder.unparsed("player", ""))));
+            assertEquals("Test Hallo ", plain(messages.parse("GREETING", Locale.GERMANY, Placeholder.unparsed("player", ""))));
+        } finally {
+            Locale.setDefault(defaultLocale);
+        }
+    }
+
+    @Test
+    public void assertionsFindBrokenTemplates() throws IOException {
+        MessageBundleAssertions.assertValid("Valid", getClass().getClassLoader(), "de");
+        for (String broken : new String[]{"legacy", "tag", "placeholder", "key"}) {
+            assertThrows(broken, AssertionError.class, () -> MessageBundleAssertions.assertValid("Valid", getClass().getClassLoader(), broken));
+        }
+    }
+
+    private static String plain(Component component) {
+        return PlainTextComponentSerializer.plainText().serialize(component);
+    }
+}

@@ -23,6 +23,8 @@ import com.destroystokyo.paper.profile.PlayerProfile;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import de.steamwar.message.Message;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.OfflinePlayer;
@@ -191,6 +193,13 @@ public class SWItem {
 
     public SWItem setName(String name) {
         itemMeta.setDisplayName(name);
+        itemStack.setItemMeta(itemMeta);
+        return this;
+    }
+
+    public SWItem setName(Component name) {
+        // Minecraft renders custom names in italics unless told otherwise
+        itemMeta.displayName(name.decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE));
         itemStack.setItemMeta(itemMeta);
         return this;
     }

@@ -25,6 +25,8 @@ import de.steamwar.towerrun.TowerRun;
 import de.steamwar.towerrun.config.Config;
 import de.steamwar.towerrun.game.TowerRunGame;
 import de.steamwar.towerrun.state.GameStates;
+import net.kyori.adventure.audience.Audience;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.Bukkit;
 import org.bukkit.Sound;
 
@@ -70,6 +72,6 @@ public class EndCountdown extends Countdown {
 
     @Override
     void run() {
-        TowerRun.getMessage().broadcastActionbar(RESETS ? "SERVER_RESET" : "SERVER_STOPPING", time);
+        TowerRun.getMessages().sendActionBar(RESETS ? "SERVER_RESET" : "SERVER_STOPPING", Audience.audience(Bukkit.getOnlinePlayers()), Placeholder.unparsed("seconds", String.valueOf(time)));
     }
 }

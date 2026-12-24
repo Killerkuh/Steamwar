@@ -26,4 +26,5 @@ dependencies {
     api(project(":CommonCore:Network"))
     api(project(":CommonCore:Data"))
     api(project(":CommonCore:Linkage"))
+    api(project(":CommonCore:Message"))
 }

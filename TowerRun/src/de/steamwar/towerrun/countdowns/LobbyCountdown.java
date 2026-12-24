@@ -26,6 +26,8 @@ import de.steamwar.towerrun.game.TowerRunGame;
 import de.steamwar.towerrun.state.GameStates;
 import lombok.Getter;
 import lombok.Setter;
+import net.kyori.adventure.audience.Audience;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.Bukkit;
 import org.bukkit.Sound;
 
@@ -60,7 +62,7 @@ public class LobbyCountdown extends Countdown {
 
     @Override
     void run() {
-        TowerRun.getMessage().broadcastActionbar("GAME_STARTING", time);
+        TowerRun.getMessages().sendActionBar("GAME_STARTING", Audience.audience(Bukkit.getOnlinePlayers()), Placeholder.unparsed("seconds", String.valueOf(time)));
         if (time < 10) {
             Bukkit.getOnlinePlayers().forEach(player -> player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 1, 1));
         }
@@ -68,6 +70,6 @@ public class LobbyCountdown extends Countdown {
 
     @Override
     void timerReset() {
-        TowerRun.getMessage().broadcastActionbar("GAME_WAITING");
+        TowerRun.getMessages().sendActionBar("GAME_WAITING", Audience.audience(Bukkit.getOnlinePlayers()));
     }
 }

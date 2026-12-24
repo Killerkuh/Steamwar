@@ -36,4 +36,6 @@ dependencies {
     compileOnly(libs.fawe)
 
     compileOnly(libs.paperapi)
+
+    testImplementation(testFixtures(project(":CommonCore:Message")))
 }

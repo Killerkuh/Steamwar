@@ -29,6 +29,10 @@ import de.steamwar.towerrun.state.GameStateBukkitListener;
 import de.steamwar.towerrun.state.GameStates;
 import lombok.AllArgsConstructor;
 import lombok.EqualsAndHashCode;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import net.kyori.adventure.title.Title;
+import net.kyori.adventure.util.Ticks;
 import org.bukkit.*;
 import org.bukkit.block.Block;
 import org.bukkit.entity.EntityType;
@@ -51,6 +55,8 @@ import java.util.stream.Stream;
 
 @Linked
 public class IngameListener extends GameStateBukkitListener {
+
+    private static final Title.Times CATCH_UP_TIMES = Title.Times.times(Ticks.duration(5), Ticks.duration(30), Ticks.duration(5));
 
     private int time = 0;
     private final Map<Pos, Integer> blocksToMelt = new HashMap<>();
@@ -105,7 +111,7 @@ public class IngameListener extends GameStateBukkitListener {
                 List<Player> toDamage = new ArrayList<>();
                 TowerRunGame.PLAYERS_ALIVE.forEach(towerRunPlayer -> {
                     if (towerRunPlayer.player().getLocation().getY() - minY > 30) {
-                        towerRunPlayer.player().sendTitle("", TowerRun.getMessage().parse("CATCH_UP_WARNING", towerRunPlayer.player()), 5, 30, 5);
+                        towerRunPlayer.player().showTitle(Title.title(Component.empty(), TowerRun.getMessages().parse("CATCH_UP_WARNING", towerRunPlayer.player()), CATCH_UP_TIMES));
                     }
                     if (towerRunPlayer.player().getLocation().getY() - minY > 50) {
                         toDamage.add(towerRunPlayer.player());
@@ -142,7 +148,7 @@ public class IngameListener extends GameStateBukkitListener {
         );
         event.getEntity().setGameMode(GameMode.SPECTATOR);
         Bukkit.getOnlinePlayers().forEach(player -> {
-            player.sendTitle("", TowerRun.getMessage().parse("PLAYER_DIED", player, event.getEntity().getPlayer().getName()), 10, 70, 20);
+            player.showTitle(Title.title(Component.empty(), TowerRun.getMessages().parse("PLAYER_DIED", player, Placeholder.unparsed("player", event.getEntity().getName()))));
             player.playSound(player.getLocation(), Sound.ENTITY_WITHER_DEATH, 1, 1);
         });
     }
@@ -204,12 +210,12 @@ public class IngameListener extends GameStateBukkitListener {
             return;
         }
 
-        event.getPlayer().getInventory().addItem(new SWItem(Material.LEVER, TowerRun.getMessage().parse("KEY_NAME", event.getPlayer())).getItemStack());
+        event.getPlayer().getInventory().addItem(new SWItem(Material.LEVER, "").setName(TowerRun.getMessages().parse("KEY_NAME", event.getPlayer())).getItemStack());
         event.getClickedBlock().setType(Material.ENDER_CHEST);
 
         Bukkit.getOnlinePlayers().forEach(player -> {
             player.playSound(event.getPlayer().getLocation(), Sound.BLOCK_ENDER_CHEST_OPEN, 1, 1);
-            player.sendTitle("", TowerRun.getMessage().parse("KEY_FOUND", player, event.getPlayer().getName()), 10, 70, 20);
+            player.showTitle(Title.title(Component.empty(), TowerRun.getMessages().parse("KEY_FOUND", player, Placeholder.unparsed("player", event.getPlayer().getName()))));
         });
     }
 

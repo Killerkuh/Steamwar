@@ -118,6 +118,10 @@ dependencyResolutionManagement {
             library("classindex", "org.atteo.classindex:classindex:3.13")
 
             library("paperapi", "io.papermc.paper:paper-api:1.21.6-R0.1-SNAPSHOT")
+            // The version Paper 1.21.6 ships
+            val adventureVersion = "4.23.0"
+            library("minimessage", "net.kyori:adventure-text-minimessage:$adventureVersion")
+            library("adventurePlain", "net.kyori:adventure-text-serializer-plain:$adventureVersion")
             library("authlib", "com.mojang:authlib:6.0.58")
             library("datafixer", "com.mojang:datafixerupper:4.0.26")
             library("brigadier", "com.mojang:brigadier:1.0.18")
@@ -189,7 +193,8 @@ include(
     "CommonCore:Data",
     "CommonCore:SQL",
     "CommonCore:Network",
-    "CommonCore:Linkage"
+    "CommonCore:Linkage",
+    "CommonCore:Message"
 )
 
 include(
