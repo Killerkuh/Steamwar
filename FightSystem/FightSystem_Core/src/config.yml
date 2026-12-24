@@ -18,6 +18,34 @@ Deadline: null # defaults to null if missing
 # The questions that have to be answered to accept the schematic
 CheckQuestions: [ ] # Disables check schem type if missing
 
+SelfCheck:
+  # If the owner can approve schematics of this game mode in a self check
+  Enabled: false # defaults to false if missing
+  # If violations detected in a fight queue the schematic for a recheck, otherwise they are only logged
+  AutoLock: false # defaults to false if missing
+  # The points of open reports at which a schematic is queued for a recheck
+  ReportThreshold: 4 # defaults to 4 if missing
+  # The points of open reports at which a schematic is queued again after a checker approved the same version
+  ReportThresholdAfterManual: 8 # defaults to 8 if missing
+  # The limits measured in the self check and in fights
+  Limits:
+    # The maximum amount of cannons
+    Cannons: 9 # defaults to 9 if missing
+    # The maximum amount of projectiles per shot of a cannon
+    Projectiles: 8 # defaults to 8 if missing
+    # The maximum amount of projectiles per shot of the main cannon
+    MainCannonProjectiles: 12 # defaults to 12 if missing
+    # The maximum amount of auto cannons
+    AutoCannons: 2 # defaults to 2 if missing
+    # The minimum amount of shots an auto cannon has to fire
+    AutoCannonMinShots: 5 # defaults to 5 if missing
+    # The minimum amount of game ticks (20 per second, not redstone ticks) between two shots of an auto cannon
+    AutoCannonMinTicks: 80 # defaults to 80 if missing
+    # The maximum amount of lights visible from the enemy side
+    Lights: 4 # defaults to 4 if missing
+  # The rules without a measurable limit that the owner has to confirm one by one
+  Confirmations: [ ] # defaults to none if missing
+
 Times:
   # Time in seconds the server stops after starting if nobody joins
   NoPlayersOnlineDuration: 300 # defaults to 300 if missing

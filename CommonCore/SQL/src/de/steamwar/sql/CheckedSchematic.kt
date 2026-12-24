@@ -40,6 +40,7 @@ object CheckedSchematicTable : CompositeIdTable("CheckedSchematic") {
     val declineReason = text("DeclineReason")
     val seen = bool("Seen").index()
     val nodeType = varchar("NodeType", 16)
+    val kind = enumerationByName("Kind", 16, CheckedSchematic.Kind::class).default(CheckedSchematic.Kind.MANUAL)
 
     init {
         addIdColumn(nodeOwner)
@@ -53,8 +54,24 @@ object CheckedSchematicTable : CompositeIdTable("CheckedSchematic") {
 
 class CheckedSchematic(id: EntityID<CompositeID>) : CompositeEntity(id) {
     companion object : CompositeEntityClass<CheckedSchematic>(CheckedSchematicTable) {
+        private const val ACCEPTED = "freigegeben"
+
+        /**
+         * Stores the result of a check by a checker.
+         */
         @JvmStatic
         fun create(node: SchematicNode, validator: Int, startTime: Timestamp, endTime: Timestamp, reason: String, seen: Boolean) =
+            // The type of schematics that stay playable during a recheck is the fight type
+            insert(node, node.schemtype.let { if (it.check()) it.toDB().substring(1) else it.toDB() }, validator, startTime, endTime, reason, seen, Kind.MANUAL)
+
+        /**
+         * Stores the approval of [node] for the fight type [type] by its owner.
+         */
+        @JvmStatic
+        fun createSelfApproval(node: SchematicNode, type: SchematicType, startTime: Timestamp, endTime: Timestamp) =
+            insert(node, type.toDB(), node.owner, startTime, endTime, ACCEPTED, true, Kind.SELF)
+
+        private fun insert(node: SchematicNode, type: String, validator: Int, startTime: Timestamp, endTime: Timestamp, reason: String, seen: Boolean, kind: Kind) =
             useDb {
                 CheckedSchematicTable.insertIgnore {
                     it[this.nodeId] = node.id
@@ -65,7 +82,8 @@ class CheckedSchematic(id: EntityID<CompositeID>) : CompositeEntity(id) {
                     it[this.endTime] = endTime.toInstant()
                     it[this.declineReason] = reason
                     it[this.seen] = seen
-                    it[this.nodeType] = node.schemtype.toDB().substring(1)
+                    it[this.nodeType] = type
+                    it[this.kind] = kind
                 }
             }
 
@@ -87,22 +105,36 @@ class CheckedSchematic(id: EntityID<CompositeID>) : CompositeEntity(id) {
                 find { (CheckedSchematicTable.nodeOwner eq owner.id) and (CheckedSchematicTable.seen eq false) }.orderBy(CheckedSchematicTable.endTime to SortOrder.DESC).toList()
             }
 
+        /**
+         * @return the newest approval of the node, its [kind] tells who approved a schematic that is queued for a recheck
+         */
         @JvmStatic
-        fun countAccepted(owner: SteamwarUser) =
+        fun getLastAccepted(node: SchematicNode) =
             useDb {
-                find { (CheckedSchematicTable.nodeOwner eq owner.id) and (CheckedSchematicTable.declineReason eq "freigegeben") }.count()
+                find { (CheckedSchematicTable.nodeId eq node.id) and (CheckedSchematicTable.declineReason eq ACCEPTED) }.orderBy(CheckedSchematicTable.endTime to SortOrder.DESC).limit(1).firstOrNull()
             }
 
         @JvmStatic
-        fun countAccepted(owner: SteamwarUser, type: String) =
+        @JvmOverloads
+        fun countAccepted(owner: SteamwarUser, kind: Kind = Kind.MANUAL) =
             useDb {
-                find { (CheckedSchematicTable.nodeOwner eq owner.id) and (CheckedSchematicTable.declineReason eq "freigegeben") and (CheckedSchematicTable.nodeType like "$type%") }.count()
+                find { (CheckedSchematicTable.nodeOwner eq owner.id) and (CheckedSchematicTable.declineReason eq ACCEPTED) and (CheckedSchematicTable.kind eq kind) }.count()
             }
 
+        @JvmStatic
+        @JvmOverloads
+        fun countAccepted(owner: SteamwarUser, type: String, kind: Kind = Kind.MANUAL) =
+            useDb {
+                find { (CheckedSchematicTable.nodeOwner eq owner.id) and (CheckedSchematicTable.declineReason eq ACCEPTED) and (CheckedSchematicTable.nodeType like "$type%") and (CheckedSchematicTable.kind eq kind) }.count()
+            }
+
+        /**
+         * @return the number of checks done as checker, without own self approvals
+         */
         @JvmStatic
         fun countChecked(validator: SteamwarUser) =
             useDb {
-                find { CheckedSchematicTable.validator eq validator.id }.count()
+                find { (CheckedSchematicTable.validator eq validator.id) and (CheckedSchematicTable.kind eq Kind.MANUAL) }.count()
             }
     }
 
@@ -120,4 +152,17 @@ class CheckedSchematic(id: EntityID<CompositeID>) : CompositeEntity(id) {
         get() = wasSeen
         set(value) = useDb { wasSeen = value }
     val nodeType by CheckedSchematicTable.nodeType
+    val kind by CheckedSchematicTable.kind
+
+    enum class Kind {
+        /**
+         * Approved by the owner in the self check, the validator is the owner.
+         */
+        SELF,
+
+        /**
+         * Checked by a checker.
+         */
+        MANUAL,
+    }
 }

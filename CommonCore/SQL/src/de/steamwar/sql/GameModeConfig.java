@@ -155,6 +155,11 @@ public final class GameModeConfig<M, W> {
     public final Set<Integer> Checkers;
 
     /**
+     * Bundle for the self approval of schematics by their owner
+     */
+    public final SelfCheckConfig SelfCheck;
+
+    /**
      * Bundle for countdowns during the fight
      */
     public final TimesConfig Times;
@@ -248,6 +253,7 @@ public final class GameModeConfig<M, W> {
 
         CheckQuestions = loader.getStringList("CheckQuestions");
         Checkers = loader.getIntSet("Checkers");
+        SelfCheck = new SelfCheckConfig(loader.with("SelfCheck"));
         Times = new TimesConfig(loader.with("Times"));
         // Arena would be here to be in config order but needs Schematic.Size and EnterStages loaded afterwards
         Schematic = new SchematicConfig<>(loader.with("Schematic"));
@@ -364,6 +370,128 @@ public final class GameModeConfig<M, W> {
             Spigot = loader.getBoolean("Spigot", false);
             Historic = loader.getBoolean("Historic", false);
             Ranked = loader.getBoolean("Ranked", false);
+        }
+    }
+
+    @ToString
+    public static final class SelfCheckConfig {
+
+        public final boolean loaded;
+
+        /**
+         * If the owner can approve schematics of this game mode in a self check
+         *
+         * @implSpec {@code false} by default
+         */
+        public final boolean Enabled;
+
+        /**
+         * If violations detected in a fight queue the schematic for a recheck, otherwise they are only logged
+         *
+         * @implSpec {@code false} by default
+         */
+        public final boolean AutoLock;
+
+        /**
+         * The points of open reports at which a schematic is queued for a recheck
+         *
+         * @implSpec {@code 4} by default
+         */
+        public final int ReportThreshold;
+
+        /**
+         * The points of open reports at which a schematic is queued again after a checker approved the same version
+         *
+         * @implSpec {@code 8} by default
+         */
+        public final int ReportThresholdAfterManual;
+
+        /**
+         * Bundle for the limits measured in the self check and in fights
+         */
+        public final LimitsConfig Limits;
+
+        /**
+         * The rules without a measurable limit that the owner has to confirm one by one
+         *
+         * @implSpec {@code []} by default
+         */
+        public final List<String> Confirmations;
+
+        private SelfCheckConfig(YMLWrapper<?, ?> loader) {
+            loaded = loader.canLoad();
+            Enabled = loader.getBoolean("Enabled", false);
+            AutoLock = loader.getBoolean("AutoLock", false);
+            ReportThreshold = loader.getInt("ReportThreshold", 4);
+            ReportThresholdAfterManual = loader.getInt("ReportThresholdAfterManual", 8);
+            Limits = new LimitsConfig(loader.with("Limits"));
+            Confirmations = loader.getStringList("Confirmations");
+        }
+
+        @ToString
+        public static final class LimitsConfig {
+
+            public final boolean loaded;
+
+            /**
+             * The maximum amount of cannons
+             *
+             * @implSpec {@code 9} by default
+             */
+            public final int Cannons;
+
+            /**
+             * The maximum amount of projectiles per shot of a cannon
+             *
+             * @implSpec {@code 8} by default
+             */
+            public final int Projectiles;
+
+            /**
+             * The maximum amount of projectiles per shot of the main cannon
+             *
+             * @implSpec {@code 12} by default
+             */
+            public final int MainCannonProjectiles;
+
+            /**
+             * The maximum amount of auto cannons
+             *
+             * @implSpec {@code 2} by default
+             */
+            public final int AutoCannons;
+
+            /**
+             * The minimum amount of shots an auto cannon has to fire
+             *
+             * @implSpec {@code 5} by default
+             */
+            public final int AutoCannonMinShots;
+
+            /**
+             * The minimum amount of game ticks (20 per second, not redstone ticks) between two shots of an auto cannon
+             *
+             * @implSpec {@code 80} by default
+             */
+            public final int AutoCannonMinTicks;
+
+            /**
+             * The maximum amount of lights visible from the enemy side
+             *
+             * @implSpec {@code 4} by default
+             */
+            public final int Lights;
+
+            private LimitsConfig(YMLWrapper<?, ?> loader) {
+                loaded = loader.canLoad();
+                Cannons = loader.getInt("Cannons", 9);
+                Projectiles = loader.getInt("Projectiles", 8);
+                MainCannonProjectiles = loader.getInt("MainCannonProjectiles", 12);
+                AutoCannons = loader.getInt("AutoCannons", 2);
+                AutoCannonMinShots = loader.getInt("AutoCannonMinShots", 5);
+                AutoCannonMinTicks = loader.getInt("AutoCannonMinTicks", 80);
+                Lights = loader.getInt("Lights", 4);
+            }
         }
     }
 
