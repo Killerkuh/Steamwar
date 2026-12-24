@@ -25,6 +25,7 @@ import org.bukkit.entity.Player;
 
 import java.util.HashSet;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * Something made of display entities that everybody on the server sees until it is closed or its owner leaves.
@@ -42,14 +43,19 @@ abstract class OwnedDisplay {
     }
 
     /**
-     * Shows the entities instead of the current ones. Players are added after all entities are set up, so they get
-     * every entity with a single update.
+     * Shows the created entities instead of the current ones. Players are added after all entities are set up,
+     * so they get every entity with a single update.
      */
-    void show(REntityServer newServer) {
-        if (!owner.isOnline()) {
-            // The owner left while the display was prepared, so nothing would close it anymore
+    void show(Consumer<REntityServer> createEntities) {
+        // The owner may have left while the display was prepared, so nothing would close it anymore
+        if (!owner.isOnline()) return;
+
+        REntityServer newServer = new REntityServer();
+        try {
+            createEntities.accept(newServer);
+        } catch (RuntimeException e) {
             newServer.close();
-            return;
+            throw e;
         }
 
         REntityServer previous = server;

@@ -30,7 +30,7 @@ import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Function;
+import java.util.function.BiConsumer;
 
 /**
  * Shows a {@link BlockModel} in the world without placing blocks. Everybody on the server sees it. It stays until it is
@@ -53,8 +53,8 @@ public class BlockHologram extends OwnedDisplay {
     private static final int TURN_TICKS = 20;
     private static final float TURN_DEGREES = 360 / 32F;
 
-    private final Function<BlockModel, REntityServer> createEntities;
-    private final List<RBlockDisplay> turning = new ArrayList<>();
+    private final BiConsumer<REntityServer, BlockModel> createEntities;
+    private List<RBlockDisplay> turning = List.of();
     private float yaw = 0;
     private byte headYaw = 0;
     private int tick = 0;
@@ -80,33 +80,35 @@ public class BlockHologram extends OwnedDisplay {
 
     private BlockHologram(Player owner, Location bottom, double maxLength, double maxHeight, BlockModel model) {
         super(owner);
-        this.createEntities = newModel -> createTurning(bottom, maxLength, maxHeight, newModel);
-        show(createEntities.apply(model));
+        Location center = bottom.clone();
+        this.createEntities = (server, newModel) -> createTurning(server, center, maxLength, maxHeight, newModel);
+        show(server -> createEntities.accept(server, model));
     }
 
     private BlockHologram(Player owner, Location corner, BlockModel model) {
         super(owner);
-        this.createEntities = newModel -> createFullSize(corner, newModel);
-        show(createEntities.apply(model));
+        // Every display would turn around its own corner
+        Location origin = corner.clone();
+        origin.setYaw(0);
+        origin.setPitch(0);
+        this.createEntities = (server, newModel) -> createFullSize(server, origin, newModel);
+        show(server -> createEntities.accept(server, model));
     }
 
     /**
      * Shows another model instead, does nothing if the hologram is closed. This sends every box again, so throttle it if players can trigger it.
      */
     public void setModel(BlockModel model) {
-        if (isOpen()) show(createEntities.apply(model));
+        if (isOpen()) show(server -> createEntities.accept(server, model));
     }
 
-    private REntityServer createTurning(Location bottom, double maxLength, double maxHeight, BlockModel model) {
-        REntityServer server = new REntityServer();
+    private void createTurning(REntityServer server, Location center, double maxLength, double maxHeight, BlockModel model) {
         double scale = Math.min(maxLength / Math.hypot(model.sizeX(), model.sizeZ()), maxHeight / model.sizeY());
 
         // All displays are at the same location, so turning them turns the model as a whole
-        Location center = bottom.clone();
         center.setYaw(yaw);
         center.setPitch(0);
-        headYaw = (byte) (int) (yaw * 256 / 360);
-        turning.clear();
+        List<RBlockDisplay> displays = new ArrayList<>();
         for (BlockModel.Box box : model.boxes()) {
             RBlockDisplay display = new RBlockDisplay(server, center);
             display.setBlock(box.block());
@@ -118,17 +120,13 @@ public class BlockHologram extends OwnedDisplay {
                     new Vector3f((float) (box.sizeX() * scale), (float) (box.sizeY() * scale), (float) (box.sizeZ() * scale)),
                     new Quaternionf()
             ));
-            turning.add(display);
+            displays.add(display);
         }
-        return server;
+        turning = displays;
+        headYaw = (byte) (int) (yaw * 256 / 360);
     }
 
-    private static REntityServer createFullSize(Location corner, BlockModel model) {
-        REntityServer server = new REntityServer();
-        // Every display would turn around its own corner
-        Location origin = corner.clone();
-        origin.setYaw(0);
-        origin.setPitch(0);
+    private static void createFullSize(REntityServer server, Location origin, BlockModel model) {
         for (BlockModel.Box box : model.boxes()) {
             RBlockDisplay display = new RBlockDisplay(server, origin.clone().add(box.x(), box.y(), box.z()));
             display.setBlock(box.block());
@@ -136,7 +134,6 @@ public class BlockHologram extends OwnedDisplay {
             display.setViewRange(FULL_SIZE_VIEW_RANGE);
             display.setTransform(box.fullSize());
         }
-        return server;
     }
 
     @Override

@@ -197,18 +197,11 @@ public class DisplayPanel extends OwnedDisplay {
         this.layout = layout;
         this.canClick = canClick;
 
-        REntityServer server = new REntityServer();
-        try {
+        show(server -> {
             createBackground(server);
             createCells(server);
             createInteractions(server);
-            update();
-        } catch (RuntimeException e) {
-            // The texts are code of the feature, nobody else could close the server if they fail
-            server.close();
-            throw e;
-        }
-        show(server);
+        });
     }
 
     private void createBackground(REntityServer server) {
@@ -231,7 +224,9 @@ public class DisplayPanel extends OwnedDisplay {
                 display.setBrightness(BRIGHTNESS);
                 display.setBackgroundColor(TRANSPARENT);
                 display.setTransform(new Transformation(new Vector3f(), new Quaternionf(), new Vector3f(TEXT_SCALE), new Quaternionf()));
-                cells.put(cell, new ShownCell(cell, display));
+                ShownCell shownCell = new ShownCell(cell, display);
+                shownCell.update();
+                cells.put(cell, shownCell);
             }
         }
     }
@@ -254,7 +249,7 @@ public class DisplayPanel extends OwnedDisplay {
      * Evaluates all texts again. Only needed if something changed without a click on the panel.
      */
     public void update() {
-        cells.values().forEach(ShownCell::update);
+        if (isOpen()) cells.values().forEach(ShownCell::update);
     }
 
     private void click(Player player) {
@@ -264,7 +259,7 @@ public class DisplayPanel extends OwnedDisplay {
         ShownCell button = lookedAt(player);
         if (button == null || !canClick.test(player)) return;
         button.cell.action().run();
-        if (isOpen()) update();
+        update();
     }
 
     /**
