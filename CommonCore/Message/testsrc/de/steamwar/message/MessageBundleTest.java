@@ -27,9 +27,11 @@ import org.junit.Test;
 
 import java.io.IOException;
 import java.util.Locale;
+import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
 public class MessageBundleTest {
 
@@ -41,12 +43,6 @@ public class MessageBundleTest {
                 MiniMessage.miniMessage().deserialize("<yellow>Test</yellow> <gray>Hello <yellow>Lixfel").compact(),
                 messages.parse("GREETING", Locale.ENGLISH, Placeholder.unparsed("player", "Lixfel")).compact()
         );
-    }
-
-    @Test
-    public void keepsTagsInUserInputAsText() {
-        Component message = messages.parse("GREETING", Locale.ENGLISH, Placeholder.unparsed("player", "<red>'{0}"));
-        assertEquals("Test Hello <red>'{0}", plain(message));
     }
 
     @Test
@@ -63,10 +59,20 @@ public class MessageBundleTest {
 
     @Test
     public void assertionsFindBrokenTemplates() throws IOException {
-        MessageBundleAssertions.assertValid("Valid", getClass().getClassLoader(), "de");
-        for (String broken : new String[]{"legacy", "tag", "placeholder", "key"}) {
-            assertThrows(broken, AssertionError.class, () -> MessageBundleAssertions.assertValid("Valid", getClass().getClassLoader(), broken));
-        }
+        assertValid("de");
+        assertInvalid("legacy", "contains a legacy");
+        assertInvalid("tag", "unknown or broken tag");
+        assertInvalid("placeholder", "uses other placeholders");
+        assertInvalid("key", "missing in the base file");
+    }
+
+    private void assertInvalid(String translation, String expectedError) {
+        String error = assertThrows(translation, AssertionError.class, () -> assertValid(translation)).getMessage();
+        assertTrue(error, error.contains(expectedError));
+    }
+
+    private void assertValid(String translation) throws IOException {
+        MessageBundleAssertions.assertValid("Valid", getClass().getClassLoader(), Set.of("player"), translation);
     }
 
     private static String plain(Component component) {

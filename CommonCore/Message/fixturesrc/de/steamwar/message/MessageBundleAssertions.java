@@ -44,12 +44,16 @@ public final class MessageBundleAssertions {
     }
 
     /**
-     * Asserts that all templates are valid MiniMessage and that translations only contain keys of the
-     * base file and use the same placeholders
+     * Asserts that all templates only use tags known to {@link MessageBundle} and the given placeholders, and that
+     * translations only contain keys of the base file and use the same placeholders.
+     * Literal angle brackets have to be escaped, which is {@code \\<} in a .properties file.
      */
-    public static void assertValid(String name, ClassLoader classLoader, String... translations) throws IOException {
+    public static void assertValid(String name, ClassLoader classLoader, Set<String> placeholders, String... translations) throws IOException {
         PropertyResourceBundle base = load(name, classLoader);
-        base.keySet().forEach(key -> placeholders(name, base, key));
+        Set<String> allowed = new TreeSet<>(placeholders);
+        if (base.containsKey(MessageBundle.PREFIX_KEY)) allowed.add("prefix");
+
+        base.keySet().forEach(key -> usedPlaceholders(name, base, key, allowed));
 
         for (String translation : translations) {
             String translatedName = name + "_" + translation;
@@ -57,7 +61,7 @@ public final class MessageBundleAssertions {
             for (String key : translated.keySet()) {
                 assertTrue(translatedName + ": " + key + " is missing in the base file", base.containsKey(key));
                 assertEquals(translatedName + ": " + key + " uses other placeholders than the base file",
-                        placeholders(name, base, key), placeholders(translatedName, translated, key));
+                        usedPlaceholders(name, base, key, allowed), usedPlaceholders(translatedName, translated, key, allowed));
             }
         }
     }
@@ -70,31 +74,33 @@ public final class MessageBundleAssertions {
         }
     }
 
-    private static Set<String> placeholders(String name, PropertyResourceBundle bundle, String key) {
-        TagResolver known = TagResolver.resolver(TagResolver.standard(), MessageBundle.COLORS);
-        Set<String> placeholders = new TreeSet<>();
+    private static Set<String> usedPlaceholders(String name, PropertyResourceBundle bundle, String key, Set<String> allowed) {
+        String template = bundle.getString(key);
+        assertFalse(name + ": " + key + " contains a legacy \u00a7: " + template, template.contains("\u00a7"));
+
+        Set<String> used = new TreeSet<>();
         TagResolver recorder = new TagResolver() {
             @Override
             public Tag resolve(String tag, ArgumentQueue arguments, Context context) {
-                if (!has(tag)) return null;
-                placeholders.add(tag);
+                if (!has(tag) || arguments.hasNext()) return null;
+                used.add(tag);
                 return Tag.selfClosingInserting(Component.empty());
             }
 
             @Override
             public boolean has(String tag) {
-                return !known.has(tag);
+                // MessageBundle parses the prefix without any placeholders
+                return allowed.contains(tag) && !key.equals(MessageBundle.PREFIX_KEY);
             }
         };
 
-        String template = bundle.getString(key);
-        try {
-            Component message = MiniMessage.builder().tags(TagResolver.resolver(known, recorder)).build().deserialize(template);
-            // MiniMessage keeps tags it can't make sense of as text
-            assertFalse(name + ": " + key + " contains a broken tag: " + template, PlainTextComponentSerializer.plainText().serialize(message).contains("<"));
-        } catch (RuntimeException e) {
-            throw new AssertionError(name + ": " + key + " is not valid MiniMessage: " + template, e);
-        }
-        return placeholders;
+        Component message = MiniMessage.builder()
+                .tags(TagResolver.resolver(TagResolver.standard(), MessageBundle.COLORS, recorder))
+                .build()
+                .deserialize(template.replace("\\<", ""));
+        // MiniMessage keeps tags it can't resolve as text
+        assertFalse(name + ": " + key + " contains an unknown or broken tag: " + template,
+                PlainTextComponentSerializer.plainText().serialize(message).contains("<"));
+        return used;
     }
 }

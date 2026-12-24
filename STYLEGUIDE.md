@@ -99,7 +99,7 @@ public class MyClass implements Enable {
 
 - **No hardcoded user-facing text** (#178, #248, #406). Experimental features are the one accepted exception (#406).
 - Every key goes in the base `.properties` (English). The `_de` file only holds keys whose text differs (#465).
-- **Parameterise with `{0}`** instead of one key per value.
+- **Parameterise** with `{0}` (old `Message` and `Chatter`) or a named placeholder (`MessageBundle`) instead of one key per value.
 - When you remove a feature, remove its keys too.
 - **New modules use `MessageBundle`** (CommonCore) with MiniMessage templates and named placeholders such as `<player>` instead of `§` and `{0}`. Pass user input with `Placeholder.unparsed` and check the files with `MessageBundleAssertions` in a test. TowerRun is the example, the other modules still use the old `Message` or `Chatter` until they are migrated (#704).
 

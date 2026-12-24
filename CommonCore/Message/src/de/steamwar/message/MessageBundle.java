@@ -37,6 +37,8 @@ import java.util.ResourceBundle;
  * Besides the MiniMessage standard tags every template can use the tags of {@link #COLORS} and {@code <prefix>},
  * which inserts the {@value #PREFIX_KEY} key of the bundle. Pass user input such as player names with
  * {@link net.kyori.adventure.text.minimessage.tag.resolver.Placeholder#unparsed Placeholder.unparsed}, so tags in it stay plain text.
+ * Placeholders are not replaced inside of tag arguments. For a click event with a dynamic command use
+ * {@link net.kyori.adventure.text.minimessage.tag.resolver.Placeholder#styling Placeholder.styling}.
  */
 public class MessageBundle {
 
@@ -96,7 +98,8 @@ public class MessageBundle {
 
     private static Locale locale(Audience viewer) {
         return viewer.get(Identity.UUID)
-                .map(uuid -> SteamwarUser.get(uuid).getLocale())
+                .map(SteamwarUser::get)
+                .map(SteamwarUser::getLocale)
                 .orElse(Locale.ENGLISH);
     }
 }
