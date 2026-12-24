@@ -36,6 +36,9 @@ dependencies {
 
     compileOnly(libs.nms)
     compileOnly(libs.fawe)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.hamcrest)
 }
 
 mixins {

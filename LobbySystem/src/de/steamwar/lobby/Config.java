@@ -22,6 +22,7 @@ package de.steamwar.lobby;
 import de.steamwar.lobby.display.Hologram;
 import de.steamwar.lobby.jumpandrun.JumpAndRun;
 import de.steamwar.lobby.portal.Portal;
+import de.steamwar.lobby.tabletop.TabletopTable;
 import org.bukkit.Location;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.serialization.ConfigurationSerialization;
@@ -35,6 +36,7 @@ public class Config {
         LobbyLocation.register();
         ConfigurationSerialization.registerClass(Portal.class);
         ConfigurationSerialization.registerClass(Hologram.class);
+        ConfigurationSerialization.registerClass(TabletopTable.class);
     }
 
     private final FileConfiguration yml;
@@ -65,6 +67,7 @@ public class Config {
     public void save() {
         yml.set("portals", Portal.getPortals());
         yml.set("holograms", Hologram.getHolograms());
+        yml.set("tabletops", new ArrayList<>(TabletopTable.getTables()));
         yml.set("waitingHallSpawn", waitingHallSpawn);
         yml.set("jumpPoints", JumpAndRun.actualPoints);
 

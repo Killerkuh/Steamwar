@@ -29,6 +29,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -80,6 +81,14 @@ public class LeaderboardManager implements Listener {
         Bukkit.getOnlinePlayers().forEach(player -> {
             updatePlayerPlacement(player, SteamwarUser.get(player.getUniqueId()));
         });
+    }
+
+    public void close() {
+        HandlerList.unregisterAll(this);
+        entities.forEach(REntity::die);
+        entities.clear();
+        playerPlacements.values().forEach(REntityServer::close);
+        playerPlacements.clear();
     }
 
     private void updatePlayerPlacement(Player player, SteamwarUser steamwarUser) {
@@ -159,6 +168,10 @@ public class LeaderboardManager implements Listener {
                 time / 60000,
                 (time / 1000) % 60,
                 time % 1000);
+    }
+
+    public static String renderSeconds(int seconds) {
+        return String.format("%d:%02d", seconds / 60, seconds % 60);
     }
 
     public static String renderShortTime(long time) {
