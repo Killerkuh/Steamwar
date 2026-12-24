@@ -48,6 +48,9 @@ public class ServerStarter {
     private static final Portrange BAU_PORTS = VelocityCore.MAIN_SERVER ? new Portrange(10100, 20000) : new Portrange(2100, 2200);
     private static final Portrange ARENA_PORTS = VelocityCore.MAIN_SERVER ? new Portrange(3000, 3100) : (VelocityCore.get().getConfig().isEventmode() ? new Portrange(4000, 5000) : BAU_PORTS);
 
+    // The CheckSystem only exists for these versions, older game modes are still checked in the FightSystem (ArenaMode.Check)
+    private static final Set<ServerVersion> CHECK_SYSTEM_VERSIONS = EnumSet.of(ServerVersion.PAPER_21);
+
     public static final String SERVER_PATH = "/servers/";
 
     private static final String TMP_DATA = System.getProperty("user.home") + "/";
@@ -144,7 +147,14 @@ public class ServerStarter {
         return send(player);
     }
 
-    public ServerStarter check(int schemID) {
+    /**
+     * Starts a check server for the schematic, it replaces the build server of the checker.
+     */
+    public ServerStarter check(GameModeConfig<String, String> mode, String map, Player checker, int schemID) {
+        test(mode, map, checker);
+        if (CHECK_SYSTEM_VERSIONS.contains(version)) {
+            directory = version.getServerDirectory("Check");
+        }
         arguments.put("checkSchemID", String.valueOf(schemID));
         return this;
     }

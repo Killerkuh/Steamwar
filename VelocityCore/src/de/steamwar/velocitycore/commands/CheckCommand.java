@@ -261,7 +261,7 @@ public class CheckCommand extends SWCommand {
             this.checkList = GameModeConfig.getBySchematicType(schematic.getSchemtype()).CheckQuestions.listIterator();
 
             GameModeConfig<String, String> mode = GameModeConfig.getBySchematicType(schematic.getSchemtype());
-            new ServerStarter().test(mode, mode.getRandomMap(), checker.getPlayer()).check(schematic.getId()).callback(subserver -> {
+            new ServerStarter().check(mode, mode.getRandomMap(), checker.getPlayer(), schematic.getId()).callback(subserver -> {
                 currentCheckers.put(checker.user().getUUID(), this);
                 currentSchems.put(schematic.getId(), this);
 
