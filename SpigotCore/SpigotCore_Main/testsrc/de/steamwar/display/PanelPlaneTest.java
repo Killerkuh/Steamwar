@@ -36,10 +36,11 @@ public class PanelPlaneTest {
     @Test
     public void lookingAtPointsOfThePanelFindsThem() {
         Location bottom = new Location(null, 100.3, 64.2, -50.7);
-        for (int degrees = 0; degrees < 360; degrees += 15) {
+        for (int degrees = 0; degrees < 360; degrees += 7) {
             Vector toViewer = new Vector(2.8, 0, 0).rotateAroundY(Math.toRadians(degrees));
             Location viewer = bottom.clone().add(toViewer);
             PanelPlane plane = new PanelPlane(bottom, viewer);
+            assertEquals("Clients only know 256 directions", 0, plane.at(0, 0).getYaw() * 256 / 360 % 1, 0);
             Location eye = viewer.clone().add(0.4, 1.62, -0.3);
 
             for (double x = -1; x <= 1; x += 0.25) {

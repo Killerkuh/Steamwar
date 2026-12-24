@@ -20,7 +20,7 @@
 package de.steamwar.display;
 
 import de.steamwar.entity.REntityServer;
-import org.bukkit.Bukkit;
+import org.bukkit.World;
 import org.bukkit.entity.Player;
 
 import java.util.HashSet;
@@ -28,7 +28,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 
 /**
- * Something made of display entities that everybody on the server sees until it is closed or its owner leaves.
+ * Something made of display entities that everybody in its world sees until it is closed or its owner leaves.
  * Only for the main thread.
  */
 abstract class OwnedDisplay {
@@ -36,10 +36,12 @@ abstract class OwnedDisplay {
     private static final Set<OwnedDisplay> open = new HashSet<>();
 
     final Player owner;
+    private final World world;
     private REntityServer server = null;
 
-    OwnedDisplay(Player owner) {
+    OwnedDisplay(Player owner, World world) {
         this.owner = owner;
+        this.world = world;
     }
 
     /**
@@ -48,7 +50,7 @@ abstract class OwnedDisplay {
      */
     void show(Consumer<REntityServer> createEntities) {
         // The owner may have left while the display was prepared, so nothing would close it anymore
-        if (!owner.isOnline()) return;
+        if (!owner.isConnected()) return;
 
         REntityServer newServer = new REntityServer();
         try {
@@ -60,7 +62,7 @@ abstract class OwnedDisplay {
 
         REntityServer previous = server;
         server = newServer;
-        Bukkit.getOnlinePlayers().forEach(server::addPlayer);
+        world.getPlayers().forEach(server::addPlayer);
         open.add(this);
         if (previous != null) previous.close();
     }
@@ -79,8 +81,14 @@ abstract class OwnedDisplay {
         open.forEach(OwnedDisplay::tick);
     }
 
-    static void addPlayer(Player player) {
-        open.forEach(display -> display.server.addPlayer(player));
+    /**
+     * Has to be called whenever a player enters a world. The client forgets all entities then.
+     */
+    static void updateWorld(Player player) {
+        open.forEach(display -> {
+            display.server.removePlayer(player);
+            if (display.world.equals(player.getWorld())) display.server.addPlayer(player);
+        });
     }
 
     static void closeAllOf(Player owner) {

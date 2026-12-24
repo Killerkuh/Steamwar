@@ -24,6 +24,7 @@ import de.steamwar.linkage.LinkedTimer;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 
@@ -37,7 +38,12 @@ public class DisplayListener implements Listener {
 
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
-        OwnedDisplay.addPlayer(event.getPlayer());
+        OwnedDisplay.updateWorld(event.getPlayer());
+    }
+
+    @EventHandler
+    public void onWorldChange(PlayerChangedWorldEvent event) {
+        OwnedDisplay.updateWorld(event.getPlayer());
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

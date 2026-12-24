@@ -50,9 +50,11 @@ class PanelPlane {
         if (toViewer.lengthSquared() == 0) {
             throw new IllegalArgumentException("A panel directly above or below its viewer cannot face them");
         }
-        this.normal = toViewer.normalize();
+        this.bottom = bottom.clone().setDirection(toViewer);
+        // Clients only know 256 directions, texts at the edge would be behind the background if it is turned differently
+        this.bottom.setYaw(Math.round(this.bottom.getYaw() * 256 / 360) * 360 / 256F);
+        this.normal = this.bottom.getDirection();
         this.right = new Vector(normal.getZ(), 0, -normal.getX());
-        this.bottom = bottom.clone().setDirection(normal);
     }
 
     /**

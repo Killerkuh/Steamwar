@@ -25,6 +25,7 @@ import de.steamwar.entity.RInteraction;
 import de.steamwar.entity.RTextDisplay;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.World;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.Player;
 import org.bukkit.util.Transformation;
@@ -44,7 +45,7 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
- * A panel with texts and buttons that floats in the world. Everybody on the server sees it, the owner gets the button
+ * A panel with texts and buttons that floats in the world. Everybody in its world sees it, the owner gets the button
  * they look at highlighted. It stays open until it is closed or the owner leaves.
  * <p>
  * All texts are suppliers. They are evaluated when the panel opens, after every click and on {@link #update()}.
@@ -100,7 +101,7 @@ public class DisplayPanel extends OwnedDisplay {
 
         private Builder(Player owner, Location bottom, double width, Predicate<Player> canClick) {
             this.owner = owner;
-            this.bottom = bottom;
+            this.bottom = bottom.clone();
             this.canClick = canClick;
             this.layout = new PanelLayout(width);
         }
@@ -158,7 +159,7 @@ public class DisplayPanel extends OwnedDisplay {
         }
 
         public DisplayPanel open() {
-            return new DisplayPanel(owner, new PanelPlane(bottom, owner.getLocation()), layout.copy(), canClick);
+            return new DisplayPanel(owner, bottom.getWorld(), new PanelPlane(bottom, owner.getLocation()), layout.copy(), canClick);
         }
     }
 
@@ -191,8 +192,8 @@ public class DisplayPanel extends OwnedDisplay {
     private final Map<PanelLayout.Cell, ShownCell> cells = new IdentityHashMap<>();
     private ShownCell hovered = null;
 
-    private DisplayPanel(Player owner, PanelPlane plane, PanelLayout layout, Predicate<Player> canClick) {
-        super(owner);
+    private DisplayPanel(Player owner, World world, PanelPlane plane, PanelLayout layout, Predicate<Player> canClick) {
+        super(owner, world);
         this.plane = plane;
         this.layout = layout;
         this.canClick = canClick;

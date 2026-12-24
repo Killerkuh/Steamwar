@@ -33,6 +33,7 @@ import java.util.function.Predicate;
 
 /**
  * Blocks for a {@link BlockHologram}. Equal full blocks next to each other are merged, as every box is an entity for the client.
+ * Their texture is stretched over the whole box.
  *
  * @param boxes ordered from the bottom to the top
  */

@@ -107,10 +107,11 @@ class PanelLayout {
 
         List<Cell> row = new ArrayList<>();
         row.add(new Cell(text, -width / 4, -width / 2, 0, null));
-        int steps = Math.min(max - min + 1, MAX_SLIDER_STEPS);
+        long range = (long) max - min;
+        int steps = (int) Math.min(range + 1, MAX_SLIDER_STEPS);
         double stepWidth = width / 2 / steps;
         for (int i = 0; i < steps; i++) {
-            int stepValue = min + (int) Math.round(i * (double) (max - min) / (steps - 1));
+            int stepValue = (int) (min + Math.round(i * (double) range / (steps - 1)));
             row.add(new Cell(() -> value.getAsInt() >= stepValue ? "§a■" : "§8■", (i + 0.5) * stepWidth, i * stepWidth, (i + 1) * stepWidth, () -> change.accept(stepValue)));
         }
         rows.add(row);

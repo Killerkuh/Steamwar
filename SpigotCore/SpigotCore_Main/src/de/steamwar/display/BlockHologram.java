@@ -33,7 +33,7 @@ import java.util.List;
 import java.util.function.BiConsumer;
 
 /**
- * Shows a {@link BlockModel} in the world without placing blocks. Everybody on the server sees it. It stays until it is
+ * Shows a {@link BlockModel} in the world without placing blocks. Everybody in its world sees it. It stays until it is
  * closed or the owner leaves.
  * <pre>{@code
  * BlockModel model = BlockModel.of(3, 2, 3, (x, y, z) -> y == 0 || x == 1 && z == 1 ? stone : null);
@@ -79,14 +79,14 @@ public class BlockHologram extends OwnedDisplay {
     }
 
     private BlockHologram(Player owner, Location bottom, double maxLength, double maxHeight, BlockModel model) {
-        super(owner);
+        super(owner, bottom.getWorld());
         Location center = bottom.clone();
         this.createEntities = (server, newModel) -> createTurning(server, center, maxLength, maxHeight, newModel);
         show(server -> createEntities.accept(server, model));
     }
 
     private BlockHologram(Player owner, Location corner, BlockModel model) {
-        super(owner);
+        super(owner, corner.getWorld());
         // Every display would turn around its own corner
         Location origin = corner.clone();
         origin.setYaw(0);
