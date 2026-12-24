@@ -210,7 +210,7 @@ class DevCommand : CliktCommand("dev") {
     fun defaultJavaExecutable(server: String, paper26OrNewer: Boolean): String =
         when {
             isJava8(server) -> "/usr/lib/jvm/openj9-8/bin/java"
-            paper26OrNewer -> "/usr/lib/jvm/openj9-25/bin/java"
+            isVelocity(server) || paper26OrNewer -> "/usr/lib/jvm/openj9-25/bin/java"
             else -> "/usr/lib/jvm/openj9-21/bin/java"
         }
 

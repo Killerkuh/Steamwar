@@ -59,6 +59,13 @@ open class DevServer : DefaultTask() {
     @get:Optional
     var dParams: MutableMap<String, String> = HashMap()
 
+    /**
+     * Path of the java executable on the host, sw dev picks one by itself if it is not set.
+     */
+    @get:Input
+    @get:Optional
+    var jvm: String? = null
+
     @get:Input
     @get:Optional
     var jvmArgs: String? = null
@@ -256,6 +263,7 @@ open class DevServer : DefaultTask() {
         if (profile != null) devPy.append(" --profile")
         if (forceUpgrade != null) devPy.append(" --forceUpgrade")
         if (jar != null) devPy.append(" --jar $jar")
+        if (jvm != null) devPy.append(" --jvm $jvm")
         devPy.append(" $template")
         for ((key, value) in dParams) {
             devPy.append(" -D$key=$value")

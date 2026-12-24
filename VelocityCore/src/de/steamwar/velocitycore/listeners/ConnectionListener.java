@@ -40,6 +40,7 @@ import de.steamwar.sql.SchematicType;
 import de.steamwar.sql.SteamwarUser;
 import de.steamwar.sql.UserPerm;
 import de.steamwar.velocitycore.LobbyManager;
+import de.steamwar.velocitycore.VelocityCore;
 import de.steamwar.velocitycore.commands.*;
 import de.steamwar.velocitycore.discord.DiscordBot;
 import de.steamwar.velocitycore.discord.util.DiscordRanks;
@@ -142,6 +143,9 @@ public class ConnectionListener extends BasicListener {
         RegisteredServer lobby = LobbyManager.getLobby();
         if (lobby != null) {
             event.setInitialServer(lobby);
+        } else if (event.getInitialServer().isEmpty() && !VelocityCore.get().getConfig().isEventmode()) {
+            // There is nothing to connect to until the managed lobby is ready
+            Chatter.disconnect(event.getPlayer()).system("LOBBY_STARTING");
         }
     }
 

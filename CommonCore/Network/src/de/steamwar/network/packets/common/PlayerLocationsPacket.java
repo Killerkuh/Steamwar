@@ -41,6 +41,14 @@ public class PlayerLocationsPacket extends NetworkPacket {
     private static final long serialVersionUID = -4762990603027241248L;
     private List<PlayerLocation> locations;
 
-    public record PlayerLocation(UUID player, double x, double y, double z, float yaw, float pitch) implements Serializable {
+    /**
+     * @param velocityX the movement in blocks per tick, zero for players on the ground
+     * @param fly       if the player has enabled /fly
+     * @param flying    if the player is currently flying with it
+     * @param gliding   if the player is currently gliding with an elytra
+     */
+    public record PlayerLocation(UUID player, double x, double y, double z, float yaw, float pitch,
+                                 double velocityX, double velocityY, double velocityZ,
+                                 boolean fly, boolean flying, boolean gliding) implements Serializable {
     }
 }

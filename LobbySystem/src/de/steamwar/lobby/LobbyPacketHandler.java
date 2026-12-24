@@ -21,6 +21,7 @@ package de.steamwar.lobby;
 
 import de.steamwar.linkage.Linked;
 import de.steamwar.lobby.jumpandrun.JumpAndRun;
+import de.steamwar.lobby.util.LobbyPlayer;
 import de.steamwar.network.packets.PacketHandler;
 import de.steamwar.network.NetworkSender;
 import de.steamwar.network.packets.common.FightInfoPacket;
@@ -28,11 +29,15 @@ import de.steamwar.network.packets.common.PlayerLocationsPacket;
 import de.steamwar.network.packets.server.ReportLocationsPacket;
 import de.steamwar.network.packets.server.StartingServerPacket;
 import de.steamwar.sql.SteamwarUser;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.phys.Vec3;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
+import org.bukkit.craftbukkit.entity.CraftPlayer;
 import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerTeleportEvent;
+import org.bukkit.util.Vector;
 
 import java.util.Objects;
 
@@ -61,10 +66,20 @@ public class LobbyPacketHandler extends PacketHandler {
 
         reportingLocations = true;
         Bukkit.getScheduler().runTaskTimer(LobbySystem.getInstance(), () -> NetworkSender.send(new PlayerLocationsPacket(Bukkit.getOnlinePlayers().stream()
-                .map(player -> {
-                    Location location = player.getLocation();
-                    return new PlayerLocationsPacket.PlayerLocation(player.getUniqueId(), location.getX(), location.getY(), location.getZ(), location.getYaw(), location.getPitch());
-                }).toList())), 0, 10);
+                .map(LobbyPacketHandler::currentLocation)
+                .toList())), 0, 10);
+    }
+
+    private static PlayerLocationsPacket.PlayerLocation currentLocation(Player player) {
+        Location location = player.getLocation();
+        ServerPlayer handle = ((CraftPlayer) player).getHandle();
+        // Players move client side, Player#getVelocity does not contain their actual movement
+        Vec3 velocity = handle.onGround() ? Vec3.ZERO : handle.getKnownMovement();
+        boolean fly = LobbyPlayer.getLobbyPlayer(player).isFlying();
+        return new PlayerLocationsPacket.PlayerLocation(player.getUniqueId(),
+                location.getX(), location.getY(), location.getZ(), location.getYaw(), location.getPitch(),
+                velocity.x(), velocity.y(), velocity.z(),
+                fly, fly && player.isFlying(), player.isGliding());
     }
 
     @Handler
@@ -72,10 +87,26 @@ public class LobbyPacketHandler extends PacketHandler {
         World world = Bukkit.getWorlds().get(0);
         for (PlayerLocationsPacket.PlayerLocation entry : packet.getLocations()) {
             Player player = Bukkit.getPlayer(entry.player());
-            Location location = new Location(world, entry.x(), entry.y(), entry.z(), entry.yaw(), entry.pitch());
-            if (player == null || !isFree(location)) continue;
+            if (player == null) continue;
 
-            player.teleport(location, PlayerTeleportEvent.TeleportCause.PLUGIN);
+            Location location = new Location(world, entry.x(), entry.y(), entry.z(), entry.yaw(), entry.pitch());
+            boolean moved = isFree(location) && player.teleport(location, PlayerTeleportEvent.TeleportCause.PLUGIN);
+
+            if (entry.fly()) {
+                LobbyPlayer.getLobbyPlayer(player).setFly(true);
+                player.setAllowFlight(true);
+                player.setFlying(entry.flying());
+            }
+
+            // At the spawn the old movement would only push the player around
+            if (!moved) continue;
+
+            if (entry.gliding()) {
+                // The player may have landed at the spawn already, the server stops gliding players on the ground
+                ((CraftPlayer) player).getHandle().setOnGround(false);
+                player.setGliding(true);
+            }
+            player.setVelocity(new Vector(entry.velocityX(), entry.velocityY(), entry.velocityZ()));
         }
     }
 

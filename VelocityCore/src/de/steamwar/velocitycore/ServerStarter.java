@@ -41,6 +41,7 @@ import java.util.*;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.logging.Level;
 import java.util.stream.Collectors;
 
 public class ServerStarter {
@@ -228,7 +229,13 @@ public class ServerStarter {
             mkdirWorldDir(node, worldDir);
             // A leftover world would make cp nest the template inside it
             SubserverSystem.deleteFolder(node, target);
-            copyWorld(node, template, target);
+            try {
+                copyWorld(node, template, target);
+            } catch (SecurityException e) {
+                // Dev proxies run as users who may not read every file of a template (level.dat, playerdata), cp copies all others
+                if (VelocityCore.MAIN_SERVER || node.execute("test", "-d", target) != 0) throw e;
+                VelocityCore.getLogger().log(Level.WARNING, "Starting with an incomplete world", e);
+            }
         };
         worldCleanup = () -> SubserverSystem.deleteFolder(node, new File(worldDir, worldName).getPath());
     }

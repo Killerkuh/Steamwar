@@ -32,6 +32,7 @@ class DevCommandTest {
         assertEquals("/usr/lib/jvm/openj9-21/bin/java", command.defaultJavaExecutable("Bau21", false))
         assertEquals("/usr/lib/jvm/openj9-25/bin/java", command.defaultJavaExecutable("Bau26", true))
         assertEquals("/usr/lib/jvm/openj9-25/bin/java", command.defaultJavaExecutable("WarGear21", true))
+        assertEquals("/usr/lib/jvm/openj9-25/bin/java", command.defaultJavaExecutable("Velocity", false))
     }
 
     @Test

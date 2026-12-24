@@ -64,5 +64,7 @@ tasks.register<VelocityServer>("DevVelocity") {
     dependsOn(":VelocityCore:Persistent:jar")
     dependsOn(":VelocityCore:Dependencies:shadowJar")
     template = "DevVelocity"
+    // Temporary until the sw CLI on the host starts Velocity with Java 25 by default
+    jvm = "/usr/lib/jvm/openj9-25/bin/java"
     packetDecodeLogging=true
 }
