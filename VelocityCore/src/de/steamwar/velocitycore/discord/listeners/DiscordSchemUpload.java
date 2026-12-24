@@ -80,6 +80,9 @@ public class DiscordSchemUpload extends ListenerAdapter {
             SchematicNode node = SchematicNode.getSchematicNode(user.getId(), name, (Integer) null);
             if (node == null) {
                 node = SchematicNode.createSchematic(user.getId(), name, null);
+            } else if (!node.isDir() && node.isLocked()) {
+                sender.system("DC_SCHEMUPLOAD_LOCKED", name);
+                continue;
             }
             node.setSchemtype(SchematicType.Normal);
 

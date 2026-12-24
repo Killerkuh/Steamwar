@@ -106,6 +106,7 @@ public class SchematicReports implements Listener {
             Rejection result = rejection;
             return () -> {
                 if (report != null && FIGHT) attempt.fight.addReport(report);
+                if (attempt.lock != null) attempt.locks.add(attempt.lock, attempt.lockOrigin);
                 callback.accept(result);
             };
         });
@@ -162,6 +163,7 @@ public class SchematicReports implements Listener {
 
         private final SteamwarUser reporter;
         private final CurrentFight fight = currentFight;
+        private final FightLocks.CurrentFight locks = FightLocks.current();
         private final boolean inFight = STATES.contains(FightState.getFightState());
         private final int schematicId;
         private final byte[] contentHash;
@@ -169,6 +171,8 @@ public class SchematicReports implements Listener {
 
         private int version;
         private SchematicNode node;
+        private SchematicLock.Origin lockOrigin;
+        private Integer lock;
 
         Attempt(Player player, FightTeam team) {
             FightSchematic schematic = team.getFightSchematic();
@@ -246,7 +250,8 @@ public class SchematicReports implements Listener {
                     REPLAY ? SchematicReport.Source.REPLAY : SchematicReport.Source.FIGHT,
                     REPLAY ? Config.ReplayID : null);
             if (report != null && SchematicReport.isThresholdReached(node, version, Config.GameModeConfig)) {
-                node.queueSoft(TYPE);
+                lockOrigin = locks.origin(SchematicLock.Cause.REPORTS, null, null);
+                lock = node.queueSoft(TYPE, lockOrigin);
             }
             return report;
         }

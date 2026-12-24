@@ -134,6 +134,13 @@ fun Route.configureSchematic() {
             var node = SchematicNode.getSchematicNode(user.getId(), schemName, null as Int?)
             if (node == null) {
                 node = SchematicNode.createSchematic(user.getId(), schemName, null)
+            } else if (!node.isDir() && node.isLocked()) {
+                call.respond(
+                    HttpStatusCode.Conflict, ResponseError(
+                        error = "SCHEMATIC_LOCKED"
+                    )
+                )
+                return@post
             }
             node.schemtype = SchematicType.Normal
 

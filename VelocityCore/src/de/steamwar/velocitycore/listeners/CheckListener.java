@@ -49,6 +49,11 @@ public class CheckListener extends BasicListener {
             }
         }
 
+        uncheckedSchematics.stream()
+                .filter(SchematicNode::isLocked)
+                .forEach(schematic -> sender.system("CHECK_LOCKED", schematic.getName()));
+        uncheckedSchematics.removeIf(SchematicNode::isLocked);
+
         if (!uncheckedSchematics.isEmpty()) {
             sender.system("CHECK_UNCHECKED", uncheckedSchematics.size());
         }

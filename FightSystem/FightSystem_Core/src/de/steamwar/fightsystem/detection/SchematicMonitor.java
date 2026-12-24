@@ -33,6 +33,7 @@ import de.steamwar.fightsystem.states.StateDependent;
 import de.steamwar.linkage.Linked;
 import de.steamwar.sql.CheckedSchematic;
 import de.steamwar.sql.NodeData;
+import de.steamwar.sql.SchematicLock;
 import de.steamwar.sql.SchematicNode;
 import de.steamwar.sql.SchematicType;
 import de.steamwar.sql.SchematicViolation;
@@ -240,7 +241,7 @@ public class SchematicMonitor implements Listener {
 
             // The owner can have saved a newer version during the fight
             if (Config.GameModeConfig.SelfCheck.AutoLock && unseen && version == NodeData.getRevisions(node)) {
-                node.queueSoft(TYPE);
+                node.queueSoft(TYPE, new SchematicLock.Origin(SchematicLock.Cause.VIOLATION, fightId, false));
             }
         }
 

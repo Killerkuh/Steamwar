@@ -26,6 +26,7 @@ import de.steamwar.linkage.Linked;
 import de.steamwar.schematicsystem.SafeSchematicNode;
 import de.steamwar.schematicsystem.SchematicSystem;
 import de.steamwar.schematicsystem.autocheck.AutoChecker;
+import de.steamwar.schematicsystem.commands.schematiccommand.GUI;
 import de.steamwar.schematicsystem.commands.schematiccommand.SchematicCommand;
 import de.steamwar.schematicsystem.commands.schematiccommand.SchematicCommandUtils;
 import de.steamwar.sql.*;
@@ -171,10 +172,15 @@ public class ModifyPart extends SWCommand {
             } else {
                 SchematicSystem.MESSAGE.send("COMMAND_DELETE_DIR_FULL", player);
             }
-        } else {
+        } else if (!isLocked(player, node)) {
             SchematicSystem.MESSAGE.send("COMMAND_DELETE_SCHEM", player, node.generateBreadcrumbs(user));
             node.delete();
         }
+    }
+
+    @Register("withdraw")
+    public void withdraw(Player player, @Validator("isOwnerSchematicValidator") SchematicNode node) {
+        GUI.withdraw(player, node);
     }
 
     @Register("replacecolor")

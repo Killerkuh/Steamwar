@@ -55,6 +55,10 @@ dependencies {
 
     implementation(project(":CommonCore"))
     implementation(project(":CommandFramework"))
+    // CommonCore brings the Kotlin standard library
+    implementation(project(":SchematicDetection")) {
+        isTransitive = false
+    }
 }
 
 tasks.register<VelocityServer>("DevVelocity") {

@@ -23,6 +23,8 @@ import com.sk89q.worldedit.extent.clipboard.Clipboard;
 import de.steamwar.core.Core;
 import de.steamwar.data.CMDs;
 import de.steamwar.inventory.*;
+import de.steamwar.network.NetworkSender;
+import de.steamwar.network.packets.client.WithdrawSchemPacket;
 import de.steamwar.schematicsystem.SafeSchematicNode;
 import de.steamwar.schematicsystem.SchematicSystem;
 import de.steamwar.schematicsystem.autocheck.AutoChecker;
@@ -132,6 +134,11 @@ public class GUI {
                         inv.setItem(1, Material.LIME_DYE, (byte) 10, SchematicSystem.MESSAGE.parse("GUI_INFO_STATUS", player, node.getSchemtype().name()), Collections.singletonList(SchematicSystem.MESSAGE.parse("GUI_INFO_STATUS_LORE", player, checkedSchematic.getDeclineReason().replaceAll("&", "§"))), false, click -> {
                         }));
             }
+            if (!node.isDir() && node.isLocked()) {
+                inv.setItem(1, Material.CLOCK, SchematicSystem.MESSAGE.parse("GUI_INFO_STATUS", player, node.getSchemtype().name()), Collections.singletonList(SchematicSystem.MESSAGE.parse(lockStatus(node), player)), false, click -> {
+                });
+                inv.setItem(2, Material.BARRIER, SchematicSystem.MESSAGE.parse("GUI_INFO_WITHDRAW", player), click -> withdraw(player, node));
+            }
             Material mat = SWItem.getMaterial(node.getItem());
 
             inv.setItemEvent(node.isDir() ? 7 : 5, mat, SchematicSystem.MESSAGE.parse("GUI_INFO_MAT", player, mat.name()), Arrays.asList(SchematicSystem.MESSAGE.parse("CHANGE", player), SchematicSystem.MESSAGE.parse("CLICK_DRAG_ITEM", player)), false, event -> {
@@ -238,6 +245,36 @@ public class GUI {
         }
 
         inv.setCallback(-999, click -> back.reOpen());
+        inv.open();
+    }
+
+    static String lockStatus(SchematicNode schem) {
+        return schem.getApprovalState() == SchematicNode.ApprovalState.QUEUED_HARD ? "GUI_INFO_LOCKED_HARD" : "GUI_INFO_LOCKED_SOFT";
+    }
+
+    /**
+     * Asks before withdrawing a locked schematic. The proxy withdraws it, see {@link WithdrawSchemPacket}.
+     */
+    public static void withdraw(Player p, SchematicNode schem) {
+        // The lock can have changed since the schematic was listed
+        SchematicNode node = SchematicNode.getSchematicNode(schem.getId());
+        if (node == null || !node.isLocked()) {
+            SchematicSystem.MESSAGE.send("COMMAND_WITHDRAW_NOT_LOCKED", p);
+            return;
+        }
+
+        boolean rejection = SchemCheckEscalation.isWithdrawalRejection(node, GameModeConfig.getBySchematicType(node.getSchemtype()));
+        List<String> consequences = new ArrayList<>();
+        consequences.add(SchematicSystem.MESSAGE.parse("GUI_WITHDRAW_NORMAL", p));
+        if (rejection) consequences.add(SchematicSystem.MESSAGE.parse("GUI_WITHDRAW_REJECTION", p));
+
+        SWInventory inv = new SWInventory(p, 9, SchematicSystem.MESSAGE.parse("GUI_WITHDRAW_TITLE", p, node.getName()));
+        inv.setItem(0, Material.LIME_DYE, (byte) 10, SchematicSystem.MESSAGE.parse("CONFIRM", p), consequences, false, click -> {
+            p.closeInventory();
+            NetworkSender.send(new WithdrawSchemPacket(getUser(p).getId(), node.getId(), rejection));
+        });
+        inv.setItem(8, Material.RED_DYE, (byte) 1, SchematicSystem.MESSAGE.parse("CANCEL", p), click -> p.closeInventory());
+        inv.setCallback(-999, click -> p.closeInventory());
         inv.open();
     }
 
