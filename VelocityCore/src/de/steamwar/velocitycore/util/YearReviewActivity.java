@@ -51,7 +51,15 @@ public record YearReviewActivity(Chat chat, List<CommandUse> commands, int guiCl
     }
 
     public int undos() {
-        return commands.stream().filter(command -> command.command().equals("//undo") || command.command().equals("/undo")).mapToInt(CommandUse::uses).sum();
+        return uses("//undo", "/undo");
+    }
+
+    public int redos() {
+        return uses("//redo", "/redo");
+    }
+
+    private int uses(String... names) {
+        return commands.stream().filter(command -> List.of(names).contains(command.command())).mapToInt(CommandUse::uses).sum();
     }
 
     public record CommandUse(String command, int uses) {
