@@ -197,7 +197,7 @@ INSERT INTO `UserPerm` VALUES
 (16694,'PUNISHMENTS'),
 (16694,'TEAM');
 
-INSERT INTO `SchematicNode` VALUES
+INSERT INTO `SchematicNode` (`NodeId`, `NodeOwner`, `NodeName`, `ParentNode`, `LastUpdate`, `NodeItem`, `NodeType`, `NodeRank`, `ReplaceColor`, `AllowReplay`, `Config`) VALUES
 (612,0,'ChainMail',172209,'2026-04-23 09:01:22','DROPPER','wargear12',0,1,1,3),
 (616,0,'Chamäleon',NULL,'2021-11-27 06:38:26','ELYTRA','normal',0,1,1,3),
 (647,0,'Cyberdragon',172218,'2026-04-23 09:03:37','BOAT_BIRCH','warship12',0,1,1,3),

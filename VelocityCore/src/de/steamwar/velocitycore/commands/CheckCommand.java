@@ -353,9 +353,11 @@ public class CheckCommand extends SWCommand {
             if (SchematicNode.getSchematicNode(schematic.getId()) != null) {
                 CheckedSchematic.create(schematic, checker.user().getId(), startTime, Timestamp.from(Instant.now()), reason, sendMessageIsOnline.getAsBoolean());
                 if (type != null) {
-                    schematic.setSchemtype(type);
                     if (type == SchematicType.Normal) {
+                        schematic.setSchemtype(type);
                         schematic.setPrepared(false);
+                    } else {
+                        schematic.setSchemtype(type, SchematicNode.ApprovalState.MANUAL_APPROVED);
                     }
                 }
             }
