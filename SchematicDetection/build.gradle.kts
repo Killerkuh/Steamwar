@@ -22,5 +22,10 @@ plugins {
 }
 
 dependencies {
+    // Both are on every server, Gson comes with Paper
+    compileOnly(project(":CommonCore:SQL"))
+    compileOnly("com.google.code.gson:gson:2.11.0")
+
     testImplementation(kotlin("test"))
+    testImplementation("com.google.code.gson:gson:2.11.0")
 }

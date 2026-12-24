@@ -26,12 +26,12 @@ package de.steamwar.detection
  * Every event costs constant time, only [sightings] evaluates what was collected.
  *
  * @param ownRegion region in which TNT of this team is ignited, including the extension
- * @param enemyHalf TNT exploding in here is a projectile
+ * @param projectileZone TNT exploding in here is a projectile, see [CannonDetector.projectileZone]
  */
 class CannonDetector @JvmOverloads constructor(
     private val frame: SchematicFrame,
     private val ownRegion: Box,
-    private val enemyHalf: Box,
+    private val projectileZone: Box,
     private val settings: CannonSettings = CannonSettings()
 ) {
 
@@ -52,7 +52,7 @@ class CannonDetector @JvmOverloads constructor(
 
     fun tntExploded(entityId: Int, position: BlockPosition) {
         val ignition = flying.remove(entityId) ?: return
-        if (position in enemyHalf) projectiles += ignition
+        if (position in projectileZone) projectiles += ignition
     }
 
     /** A player of the team loaded TNT or used a button, lever or similar. Without these every cannon looks automatic. */
@@ -118,4 +118,24 @@ class CannonDetector @JvmOverloads constructor(
         bursts.any { it.automatic },
         bursts.filter { it.automatic }.minOfOrNull { burst -> burst.shots.zipWithNext { a, b -> b.ticksSince(a) }.min() }
     )
+
+    companion object {
+
+        /**
+         * Everything beyond the enemy side of the own region. Under the MiniWarGear rules TNT is a projectile once it
+         * leaves the own half, so the neutral blocks between the ships count like the enemy half.
+         *
+         * @param ownRegion region of the team including the extension
+         */
+        @JvmStatic
+        fun projectileZone(ownRegion: Box, toEnemy: Direction): Box {
+            val everywhere = Box(Int.MIN_VALUE, Int.MIN_VALUE, Int.MIN_VALUE, Int.MAX_VALUE, Int.MAX_VALUE, Int.MAX_VALUE)
+            return when (toEnemy) {
+                Direction.NORTH -> everywhere.copy(maxZ = ownRegion.minZ)
+                Direction.SOUTH -> everywhere.copy(minZ = ownRegion.maxZ)
+                Direction.WEST -> everywhere.copy(maxX = ownRegion.minX)
+                Direction.EAST -> everywhere.copy(minX = ownRegion.maxX)
+            }
+        }
+    }
 }
