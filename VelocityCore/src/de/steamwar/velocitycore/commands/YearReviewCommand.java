@@ -47,8 +47,7 @@ public class YearReviewCommand extends SWCommand {
 
     @Register(description = "YEARREVIEW_USAGE")
     public void currentReview(PlayerChatter sender) {
-        // In January the finished year is the interesting one
-        review(sender, LocalDate.now().minusMonths(1).getYear());
+        review(sender, latestYear());
     }
 
     @Register(description = "YEARREVIEW_USAGE_YEAR")
@@ -62,15 +61,55 @@ public class YearReviewCommand extends SWCommand {
             return;
         }
 
+        SWItem title = titleItem(sender.user(), review, yearName);
+        List<Statistic> statistics = statistics(sender, review);
+        if (year < latestYear()) {
+            openOverview(sender, yearName, title, statistics);
+            return;
+        }
+
+        List<SWItem> steps = Stream.concat(statistics.stream().filter(Statistic::filled).map(Statistic::item), Stream.of(title)).toList();
+        openStep(sender, yearName, steps, 0, () -> openOverview(sender, yearName, title, statistics));
+    }
+
+    private int latestYear() {
+        // In January the finished year is the interesting one
+        return LocalDate.now().minusMonths(1).getYear();
+    }
+
+    private List<Statistic> statistics(PlayerChatter sender, YearReview review) {
+        boolean hasFights = !review.fights().isEmpty();
+        return List.of(
+                new Statistic(playtimeItem(sender, review), !review.sessions().isEmpty()),
+                new Statistic(fightsItem(review), hasFights),
+                new Statistic(killsItem(review), hasFights),
+                new Statistic(gameModesItem(review), hasFights),
+                new Statistic(teammatesItem(review), !review.topTeammates(TOP_ENTRIES).isEmpty()),
+                new Statistic(rivalsItem(review), !review.topRivals(TOP_ENTRIES).isEmpty()),
+                new Statistic(schematicsItem(review), review.schematicChecks().checked() > 0)
+        );
+    }
+
+    private void openStep(PlayerChatter sender, String yearName, List<SWItem> steps, int step, Runnable openOverview) {
+        SWInventory inventory = new SWInventory(sender, 27, new Message("YEARREVIEW_STEP_TITLE", yearName, step + 1, steps.size()));
+        addItem(inventory, 13, steps.get(step));
+        if (step > 0) {
+            inventory.addItem(18, new SWItem("ARROW", new Message("UTIL_LIST_BACK_ARROW_HOVER")), click -> openStep(sender, yearName, steps, step - 1, openOverview));
+        }
+        if (step + 1 < steps.size()) {
+            inventory.addItem(26, new SWItem("ARROW", new Message("UTIL_LIST_NEXT_HOVER")), click -> openStep(sender, yearName, steps, step + 1, openOverview));
+        } else {
+            inventory.addItem(26, new SWItem("NETHER_STAR", new Message("YEARREVIEW_OVERVIEW")), click -> openOverview.run());
+        }
+        inventory.open();
+    }
+
+    private void openOverview(PlayerChatter sender, String yearName, SWItem title, List<Statistic> statistics) {
         SWInventory inventory = new SWInventory(sender, 36, new Message("YEARREVIEW_TITLE", yearName));
-        addItem(inventory, 4, titleItem(sender.user(), review, yearName));
-        addItem(inventory, 19, playtimeItem(sender, review));
-        addItem(inventory, 20, fightsItem(review));
-        addItem(inventory, 21, killsItem(review));
-        addItem(inventory, 22, gameModesItem(review));
-        addItem(inventory, 23, teammatesItem(review));
-        addItem(inventory, 24, rivalsItem(review));
-        addItem(inventory, 25, schematicsItem(review));
+        addItem(inventory, 4, title);
+        for (int i = 0; i < statistics.size(); i++) {
+            addItem(inventory, 19 + i, statistics.get(i).item());
+        }
         inventory.open();
     }
 
@@ -154,5 +193,11 @@ public class YearReviewCommand extends SWCommand {
         return new SWItem("PAPER", new Message("YEARREVIEW_SCHEMATICS"))
                 .addLore(new Message("YEARREVIEW_SCHEMATICS_CHECKED", review.schematicChecks().checked()))
                 .addLore(new Message("YEARREVIEW_SCHEMATICS_ACCEPTED", review.schematicChecks().accepted()));
+    }
+
+    /**
+     * @param filled whether there is anything to show, empty statistics only appear in the overview
+     */
+    private record Statistic(SWItem item, boolean filled) {
     }
 }
