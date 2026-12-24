@@ -167,6 +167,14 @@ class Punishment(id: EntityID<Int>) : IntEntity(id) {
             "UNNOSCHEMSUBMITTING",
             UserPerm.CHECK
         ),
+        SchemCheckRequired(
+            "SCHEMCHECKREQUIRED_TEAM",
+            "SCHEMCHECKREQUIRED_PERMA",
+            "SCHEMCHECKREQUIRED_UNTIL",
+            "UNSCHEMCHECKREQUIRED_ERROR",
+            "UNSCHEMCHECKREQUIRED",
+            UserPerm.CHECK
+        ),
         NoDevServer(
             "NODEVSERVER_TEAM",
             "NODEVSERVER_PERMA",

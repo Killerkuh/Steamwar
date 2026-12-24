@@ -328,6 +328,9 @@ public class CheckCommand extends SWCommand {
         }
 
         private void decline(String reason) {
+            SchematicNode node = SchematicNode.getSchematicNode(schematic.getId());
+            boolean selfApproved = node != null && SchemCheckEscalation.isSelfApproved(node);
+
             concludeCheckSession(reason, SchematicType.Normal, () -> {
                 Chatter owner = Chatter.of(SteamwarUser.byId(schematic.getOwner()).getUUID());
                 owner.withPlayerOrOffline(
@@ -338,6 +341,10 @@ public class CheckCommand extends SWCommand {
 
                 return owner.getPlayer() != null;
             });
+
+            if (selfApproved) {
+                PunishmentCommand.escalateSchemCheck(SteamwarUser.byId(schematic.getOwner()), schematic.getName() + ": " + reason);
+            }
         }
 
         private void notifyTeam(Message message) {
