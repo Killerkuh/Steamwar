@@ -39,6 +39,7 @@ import de.steamwar.sql.CheckedSchematic;
 import de.steamwar.sql.SchematicType;
 import de.steamwar.sql.SteamwarUser;
 import de.steamwar.sql.UserPerm;
+import de.steamwar.velocitycore.FightQueue;
 import de.steamwar.velocitycore.LobbyManager;
 import de.steamwar.velocitycore.VelocityCore;
 import de.steamwar.velocitycore.commands.*;
@@ -110,7 +111,7 @@ public class ConnectionListener extends BasicListener {
             }
         }
 
-        QueueCommand.sendSearches(chatter);
+        FightQueue.sendSearches(chatter);
 
         for (CheckedSchematic checkedSchematic : CheckedSchematic.getUnseen(user)) {
             SchematicType type = SchematicType.fromDB(checkedSchematic.getNodeType());
@@ -157,7 +158,7 @@ public class ConnectionListener extends BasicListener {
 
         event.getPlayer().getCurrentServer().ifPresent(connection -> {
             LobbyManager.restoreLocation(event.getPlayer(), connection.getServer());
-            if (Subserver.isArena(Subserver.getSubserver(connection.getServerInfo()))) QueueCommand.stopSearching(event.getPlayer());
+            if (Subserver.isArena(Subserver.getSubserver(connection.getServerInfo()))) FightQueue.joinedArena(event.getPlayer());
         });
     }
 
@@ -177,7 +178,7 @@ public class ConnectionListener extends BasicListener {
     @Subscribe
     public void onDisconnect(DisconnectEvent e) {
         ChallengeCommand.remove(e.getPlayer());
-        QueueCommand.remove(e.getPlayer());
+        FightQueue.remove(e.getPlayer());
         MsgCommand.remove(e.getPlayer());
         ModUtils.getPlayerModMap().remove(e.getPlayer().getUniqueId());
         ModCommand.playerFilterType.remove(e.getPlayer().getUniqueId());
