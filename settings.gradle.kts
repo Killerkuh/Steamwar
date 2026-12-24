@@ -207,6 +207,7 @@ include("LobbySystem")
 include("MissileWars")
 
 include("Realtime")
+include("SlopStone")
 
 include("SchematicSystem")
 
