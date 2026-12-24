@@ -22,7 +22,6 @@ package de.steamwar.fightsystem.fight;
 import com.sk89q.worldedit.WorldEditException;
 import com.sk89q.worldedit.extent.clipboard.Clipboard;
 import com.sk89q.worldedit.math.BlockVector3;
-import com.sk89q.worldedit.math.Vector3;
 import com.sk89q.worldedit.math.transform.AffineTransform;
 import de.steamwar.fightsystem.ArenaMode;
 import de.steamwar.fightsystem.Config;
@@ -222,26 +221,34 @@ public class FightSchematic extends StateDependent {
         );
     }
 
+    /**
+     * @return the pasted cuboid with a margin of one block, limited to the height of the world
+     */
     public Region getPasteBounds() {
         if (clipboard == null) return Region.EMPTY;
 
-        Location position = pasteLocation();
-        Vector offset = pasteOffset();
+        Region pasted = getPastedRegion();
+        return new Region(
+                pasted.getMinX() - 1, Math.max(Config.world.getMinHeight(), pasted.getMinY() - 1), pasted.getMinZ() - 1,
+                pasted.getMaxX() + 1, Math.min(Config.world.getMaxHeight(), pasted.getMaxY() + 1), pasted.getMaxZ() + 1
+        );
+    }
+
+    /**
+     * @return exactly the cuboid the schematic is pasted to
+     */
+    public Region getPastedRegion() {
+        if (clipboard == null) return Region.EMPTY;
+
         AffineTransform transform = pasteTransform();
+        BlockVector3 pasteOrigin = WorldeditWrapper.impl.computePasteOrigin(clipboard, pasteLocation(), pasteOffset(), transform);
 
-        BlockVector3 pasteOrigin = WorldeditWrapper.impl.computePasteOrigin(clipboard, position, offset, transform);
+        BlockVector3 corner1 = pasteOrigin.add(transform.apply(clipboard.getMinimumPoint().subtract(clipboard.getOrigin()).toVector3()).toBlockPoint());
+        BlockVector3 corner2 = pasteOrigin.add(transform.apply(clipboard.getMaximumPoint().subtract(clipboard.getOrigin()).toVector3()).toBlockPoint());
+        BlockVector3 min = corner1.getMinimum(corner2);
+        BlockVector3 max = corner1.getMaximum(corner2).add(1, 1, 1);
 
-        Vector3 t1 = transform.apply(clipboard.getMinimumPoint().subtract(clipboard.getOrigin()).toVector3());
-        Vector3 t2 = transform.apply(clipboard.getMaximumPoint().subtract(clipboard.getOrigin()).toVector3());
-
-        int minX = pasteOrigin.x() + (int) Math.floor(Math.min(t1.x(), t2.x())) - 1;
-        int minY = Math.max(Config.world.getMinHeight(), pasteOrigin.y() + (int) Math.floor(Math.min(t1.y(), t2.y())) - 1);
-        int minZ = pasteOrigin.z() + (int) Math.floor(Math.min(t1.z(), t2.z())) - 1;
-        int maxX = pasteOrigin.x() + (int) Math.ceil(Math.max(t1.x(), t2.x())) + 2;
-        int maxY = Math.min(Config.world.getMaxHeight(), pasteOrigin.y() + (int) Math.ceil(Math.max(t1.y(), t2.y())) + 2);
-        int maxZ = pasteOrigin.z() + (int) Math.ceil(Math.max(t1.z(), t2.z())) + 2;
-
-        return new Region(minX, minY, minZ, maxX, maxY, maxZ);
+        return new Region(min.x(), min.y(), min.z(), max.x(), max.y(), max.z());
     }
 
     private Location pasteLocation() {

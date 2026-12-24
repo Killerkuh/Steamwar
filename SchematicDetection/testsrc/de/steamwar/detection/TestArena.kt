@@ -27,7 +27,7 @@ class TestArena(rotated: Boolean = false) {
     private val enemyHalf = if (rotated) Box(-7, 0, -7, 44, 33, 61) else Box(-7, 0, 61, 44, 33, 129)
 
     val frame = SchematicFrame(dimensions, rotated, if (rotated) Direction.NORTH else Direction.SOUTH)
-    val detector = CannonDetector(frame, ownRegion, enemyHalf)
+    val detector = CannonDetector(frame, ownRegion, CannonDetector.projectileZone(ownRegion, frame.toEnemy))
 
     private val hit = BlockPosition(18, 10, (enemyHalf.minZ + enemyHalf.maxZ) / 2)
     private var nextEntityId = 0

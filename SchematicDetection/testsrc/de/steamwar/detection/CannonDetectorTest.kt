@@ -114,6 +114,20 @@ class CannonDetectorTest {
     }
 
     @Test
+    fun projectilesCountOnceTheyLeaveTheOwnHalf() {
+        for (rotated in listOf(false, true)) {
+            val arena = TestArena(rotated)
+            val lastOwn = if (rotated) arena.ownRegion.minZ else arena.ownRegion.maxZ - 1
+            val firstNeutral = lastOwn + arena.frame.toEnemy.z
+            arena.tnt(100, cannon, BlockPosition(18, 5, lastOwn))
+            assertEquals(emptyList(), arena.detector.sightings())
+
+            arena.tnt(200, cannon, BlockPosition(18, 5, firstNeutral))
+            assertEquals(1, arena.detector.sightings().single().cannon.projectiles)
+        }
+    }
+
+    @Test
     fun bouncedProjectilesDoNotCreateCannons() {
         val arena = TestArena()
         arena.manualShot(100, cannon)

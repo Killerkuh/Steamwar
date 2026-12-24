@@ -31,6 +31,10 @@ dependencies {
     annotationProcessor(libs.classindex)
     compileOnly(project(":SpigotCore", "default"))
     implementation(project(":HiderCore"))
+    // KotlinCore provides the Kotlin standard library on the server
+    implementation(project(":SchematicDetection")) {
+        isTransitive = false
+    }
 
     compileOnly(libs.netty)
     compileOnly(libs.paperapi)

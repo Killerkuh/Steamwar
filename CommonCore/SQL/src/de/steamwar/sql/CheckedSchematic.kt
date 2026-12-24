@@ -107,6 +107,15 @@ class CheckedSchematic(id: EntityID<CompositeID>) : CompositeEntity(id) {
             }
 
         /**
+         * @return the newest approval by a checker for the fight type [type]
+         */
+        @JvmStatic
+        fun getLastManualApproval(node: SchematicNode, type: SchematicType) =
+            useDb {
+                find { (CheckedSchematicTable.nodeId eq node.id) and (CheckedSchematicTable.declineReason eq ACCEPTED) and (CheckedSchematicTable.nodeType eq type.toDB()) and (CheckedSchematicTable.kind eq Kind.MANUAL) }.orderBy(CheckedSchematicTable.endTime to SortOrder.DESC).limit(1).firstOrNull()
+            }
+
+        /**
          * @return the newest approval of the node, its [kind] tells who approved a schematic that is queued for a recheck
          */
         @JvmStatic
