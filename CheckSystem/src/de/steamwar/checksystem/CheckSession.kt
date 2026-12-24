@@ -19,7 +19,6 @@
 
 package de.steamwar.checksystem
 
-import de.steamwar.checksystem.arena.ArenaFreeze
 import de.steamwar.checksystem.arena.ArenaSide
 import de.steamwar.checksystem.arena.CheckArena
 import de.steamwar.checksystem.listener.FightRules
@@ -73,8 +72,8 @@ class CheckSession(val schematic: SchematicNode, val gameMode: GameModeConfig<Ma
         when (phase) {
             CheckPhase.SETUP -> {
                 phase = CheckPhase.FIGHT
-                arena.sides.forEach(ArenaSide::applyReplacements)
                 fightRules.enable()
+                applyReplacements(arena.sides)
             }
 
             CheckPhase.FIGHT -> pasteSchematics()
@@ -95,15 +94,20 @@ class CheckSession(val schematic: SchematicNode, val gameMode: GameModeConfig<Ma
             fightRules.disable()
         }
 
-        ArenaFreeze.during {
+        arena.freeze.duringPaste {
             arena.blue.paste()
             pasteDisarmedTarget()
         }
     }
 
     fun pasteTarget() {
-        ArenaFreeze.during { pasteDisarmedTarget() }
-        if (phase == CheckPhase.FIGHT) arena.red.applyReplacements()
+        arena.freeze.duringPaste { pasteDisarmedTarget() }
+        if (phase == CheckPhase.FIGHT) applyReplacements(listOf(arena.red))
+    }
+
+    private fun applyReplacements(sides: List<ArenaSide>) = arena.freeze.whenThawed {
+        // The sides may have been pasted again for the setup in the meantime
+        if (phase == CheckPhase.FIGHT) sides.forEach(ArenaSide::applyReplacements)
     }
 
     private fun pasteDisarmedTarget() {

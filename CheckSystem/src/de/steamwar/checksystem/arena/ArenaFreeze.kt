@@ -29,26 +29,60 @@ import org.bukkit.event.block.*
 import org.bukkit.event.entity.ItemSpawnEvent
 import org.bukkit.event.inventory.InventoryMoveItemEvent
 import org.bukkit.event.player.PlayerInteractEvent
+import org.bukkit.scheduler.BukkitTask
 
 /**
  * Stops redstone and block updates while blocks are placed, otherwise half pasted cannons fire or fall apart.
  */
-class ArenaFreeze private constructor() : Listener {
+class ArenaFreeze : Listener {
 
-    companion object {
-        // The updates of the placed blocks are spread over the next ticks
-        private const val THAW_TICKS = 3L
+    private var thaw: BukkitTask? = null
+    private val afterThaw = mutableListOf<() -> Unit>()
 
-        fun during(action: () -> Unit) {
-            val freeze = ArenaFreeze()
-            Bukkit.getPluginManager().registerEvents(freeze, CheckSystem.plugin)
-            try {
-                action()
-            } finally {
-                Bukkit.getScheduler().runTaskLater(CheckSystem.plugin, Runnable { HandlerList.unregisterAll(freeze) }, THAW_TICKS)
-            }
+    /**
+     * Stays frozen for some more ticks after a paste, its updates are spread over them.
+     */
+    fun duringPaste(paste: () -> Unit) {
+        if (thaw == null) start() else thaw?.cancel()
+        try {
+            paste()
+        } finally {
+            thaw = Bukkit.getScheduler().runTaskLater(CheckSystem.plugin, Runnable { thaw() }, THAW_TICKS)
         }
     }
+
+    /**
+     * Freezes only the [action], blocks placed directly afterwards cause updates again.
+     */
+    fun during(action: () -> Unit) {
+        if (thaw != null) return action()
+
+        start()
+        try {
+            action()
+        } finally {
+            stop()
+        }
+    }
+
+    /**
+     * Runs the [action] as soon as blocks cause updates.
+     */
+    fun whenThawed(action: () -> Unit) {
+        if (thaw == null) action() else afterThaw += action
+    }
+
+    private fun thaw() {
+        thaw = null
+        stop()
+        val actions = afterThaw.toList()
+        afterThaw.clear()
+        actions.forEach { it() }
+    }
+
+    private fun start() = Bukkit.getPluginManager().registerEvents(this, CheckSystem.plugin)
+
+    private fun stop() = HandlerList.unregisterAll(this)
 
     @EventHandler
     fun onPhysics(event: BlockPhysicsEvent) {
@@ -98,5 +132,9 @@ class ArenaFreeze private constructor() : Listener {
     @EventHandler(priority = EventPriority.LOW)
     fun onInteract(event: PlayerInteractEvent) {
         event.isCancelled = true
+    }
+
+    private companion object {
+        const val THAW_TICKS = 3L
     }
 }

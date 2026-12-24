@@ -131,7 +131,7 @@ class ArenaSide(
      */
     fun applyReplacements() {
         if (gameMode.Schematic.ReplacementsWithoutBlockUpdates.isNotEmpty()) {
-            ArenaFreeze.during { gameMode.Schematic.ReplacementsWithoutBlockUpdates.forEach(::replace) }
+            arena.freeze.during { gameMode.Schematic.ReplacementsWithoutBlockUpdates.forEach(::replace) }
         }
         gameMode.Schematic.ReplacementsWithBlockUpdates.forEach(::replace)
     }

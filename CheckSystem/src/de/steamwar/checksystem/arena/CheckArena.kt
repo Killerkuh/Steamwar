@@ -46,6 +46,8 @@ import kotlin.math.min
  */
 class CheckArena(val world: World, private val gameMode: GameModeConfig<Material, String>) {
 
+    val freeze = ArenaFreeze()
+
     val blue: ArenaSide
     val red: ArenaSide
     val sides get() = listOf(blue, red)
