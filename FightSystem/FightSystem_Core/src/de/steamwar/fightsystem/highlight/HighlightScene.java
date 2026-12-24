@@ -73,8 +73,10 @@ public class HighlightScene {
     private static final int DEBRIS_TICKS = 35;
     private static final double DEBRIS_GRAVITY = 0.04;
     private static final float DEBRIS_SCALE = 0.6F;
-    private static final float COUNTER_SCALE = 6;
-    private static final double COUNTER_HEIGHT = 7;
+    // Relative to the distance of the camera, so the counter always has the same size and place on the screen
+    private static final double COUNTER_SCALE = 0.3;
+    private static final double COUNTER_HEIGHT = 0.35;
+    private static final int COUNTER_SMOOTHING = 4;
     private static final BlockData TNT = Material.TNT.createBlockData();
 
     private final HighlightTape tape;
@@ -93,10 +95,11 @@ public class HighlightScene {
     private Vector fromPosition = null;
     private Vector fromTarget = null;
     @Getter
-    private String speed = "1";
+    private String speed = "1.0";
     private int leadInTicks = 0;
     private int playTicks = 0;
     private int destroyedBlocks = 0;
+    private int countedBlocks = 0;
     private int spawnedDebris = 0;
     private boolean playing = false;
     private boolean impactReached = false;
@@ -219,7 +222,7 @@ public class HighlightScene {
 
     private void play(HighlightShow show, Collection<Player> audience) {
         double tapeTick = clock.tapeTick(playTicks);
-        speed = String.format(Locale.ROOT, "%.2f", clock.speed(playTicks));
+        speed = String.format(Locale.ROOT, "%.1f", clock.speed(playTicks));
 
         if (tapeTick >= impact.firstTick()) {
             if (!impactReached) announceCasualties(audience);
@@ -231,6 +234,7 @@ public class HighlightScene {
 
         explodeShells(tapeTick, audience);
         destroyBlocks(show, tapeTick, audience);
+        updateCounter(show);
         if (playTicks % ENTITY_UPDATE_INTERVAL == 0) {
             moveShells(show, tapeTick, audience);
             moveDebris(tapeTick);
@@ -262,11 +266,10 @@ public class HighlightScene {
     }
 
     private void destroyBlocks(HighlightShow show, double tapeTick, Collection<Player> audience) {
-        List<BlockLoss> destroyed = rewind.destroyUntil(tapeTick, audience);
-        if (destroyed.isEmpty()) return;
-
         int debrisInterval = Math.max(1, impact.blocks() / MAX_DEBRIS);
-        for (BlockLoss loss : destroyed) {
+        for (BlockLoss loss : rewind.destroyUntil(tapeTick, audience)) {
+            // Other hits nearby are shown as well, but do not belong to this impact
+            if (loss.tick() < impact.firstTick() || loss.tick() > impact.lastTick() || destroyedBlocks >= impact.blocks()) continue;
             if (tape.sideAt(new Vector(loss.x(), loss.y(), loss.z())) != impact.victim()) continue;
 
             if (destroyedBlocks++ % debrisInterval == 0 && spawnedDebris < MAX_DEBRIS && !isHidden(loss)) {
@@ -274,7 +277,6 @@ public class HighlightScene {
                 debris.add(new Debris(show, loss));
             }
         }
-        updateCounter(show);
     }
 
     /**
@@ -289,17 +291,21 @@ public class HighlightScene {
     }
 
     private void updateCounter(HighlightShow show) {
-        if (destroyedBlocks == 0) return;
+        if (countedBlocks == destroyedBlocks) return;
         if (counter == null) {
-            // Halfway to the camera, otherwise the hull would cover it
-            Vector position = CameraPath.blend(impact.center(), show.getCameraPosition(), 0.5).setY(impact.center().getY() + COUNTER_HEIGHT);
+            Vector view = impact.center().clone().subtract(show.getCameraPosition());
+            double distance = view.length();
+            Vector up = view.getCrossProduct(new Vector(0, 1, 0)).crossProduct(view).normalize();
+            Vector position = up.multiply(COUNTER_HEIGHT * distance).add(impact.center());
             counter = new RTextDisplay(show.getEntityServer(), position.toLocation(Config.world));
             counter.setBillboard(Display.Billboard.CENTER);
-            counter.setTransform(scale(COUNTER_SCALE, new Vector3f()));
+            counter.setTransform(scale((float) (COUNTER_SCALE * distance), new Vector3f()));
             counter.setSeeThrough(true);
+            counter.setBackgroundColor(0);
             counter.setViewRange(HighlightShow.VIEW_RANGE);
         }
-        counter.setText("§c§l-" + destroyedBlocks);
+        countedBlocks += Math.ceilDiv(destroyedBlocks - countedBlocks, COUNTER_SMOOTHING);
+        counter.setText("§c§l-" + countedBlocks);
     }
 
     private static Transformation scale(float scale, Vector3f translation) {
