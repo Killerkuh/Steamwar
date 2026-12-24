@@ -28,6 +28,7 @@ import java.util.Set;
 
 /**
  * Something made of display entities that everybody on the server sees until it is closed or its owner leaves.
+ * Only for the main thread.
  */
 abstract class OwnedDisplay {
 
@@ -45,6 +46,12 @@ abstract class OwnedDisplay {
      * every entity with a single update.
      */
     void show(REntityServer newServer) {
+        if (!owner.isOnline()) {
+            // The owner left while the display was prepared, so nothing would close it anymore
+            newServer.close();
+            return;
+        }
+
         REntityServer previous = server;
         server = newServer;
         Bukkit.getOnlinePlayers().forEach(server::addPlayer);

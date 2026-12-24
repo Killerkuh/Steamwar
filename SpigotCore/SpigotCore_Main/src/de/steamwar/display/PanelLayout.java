@@ -21,7 +21,11 @@ package de.steamwar.display;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.IntConsumer;
+import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -32,6 +36,7 @@ class PanelLayout {
 
     static final double ROW_HEIGHT = 0.17;
     private static final double ARROW_MARGIN = 0.1;
+    private static final int MAX_SLIDER_STEPS = 10;
 
     /**
      * A text and the part of its row that can be clicked.
@@ -53,6 +58,15 @@ class PanelLayout {
         this.width = width;
     }
 
+    /**
+     * @return a layout that does not change if rows are added to this one
+     */
+    PanelLayout copy() {
+        PanelLayout copy = new PanelLayout(width);
+        copy.rows.addAll(rows);
+        return copy;
+    }
+
     void addText(Supplier<String> text) {
         rows.add(List.of(label(text)));
     }
@@ -71,6 +85,33 @@ class PanelLayout {
             double minX = -width / 2 + i * width / buttons.length;
             double maxX = -width / 2 + (i + 1) * width / buttons.length;
             row.add(new Cell(buttons[i].text(), (minX + maxX) / 2, minX, maxX, buttons[i].action()));
+        }
+        rows.add(row);
+    }
+
+    void addToggle(Supplier<String> text, BooleanSupplier value, Runnable toggle) {
+        addButtons(new PanelButton(() -> text.get() + (value.getAsBoolean() ? " §a✔" : " §c✘"), toggle));
+    }
+
+    <T> void addChoice(List<T> options, Function<T, String> name, Supplier<T> selected, Consumer<T> select) {
+        addButtons(options.stream()
+                .map(option -> new PanelButton(() -> (option.equals(selected.get()) ? "§a● " : "§7○ ") + name.apply(option), () -> select.accept(option)))
+                .toArray(PanelButton[]::new));
+    }
+
+    /**
+     * Every step is a text of its own, so it is exactly where it can be clicked.
+     */
+    void addSlider(Supplier<String> text, int min, int max, IntSupplier value, IntConsumer change) {
+        if (min >= max) throw new IllegalArgumentException("A slider from " + min + " to " + max + " has no steps");
+
+        List<Cell> row = new ArrayList<>();
+        row.add(new Cell(text, -width / 4, -width / 2, 0, null));
+        int steps = Math.min(max - min + 1, MAX_SLIDER_STEPS);
+        double stepWidth = width / 2 / steps;
+        for (int i = 0; i < steps; i++) {
+            int stepValue = min + (int) Math.round(i * (double) (max - min) / (steps - 1));
+            row.add(new Cell(() -> value.getAsInt() >= stepValue ? "§a■" : "§8■", (i + 0.5) * stepWidth, i * stepWidth, (i + 1) * stepWidth, () -> change.accept(stepValue)));
         }
         rows.add(row);
     }

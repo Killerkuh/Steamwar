@@ -35,7 +35,7 @@ public class BlockModelTest {
      */
     private static BlockData block(String name) {
         return (BlockData) Proxy.newProxyInstance(BlockModelTest.class.getClassLoader(), new Class[]{BlockData.class}, (proxy, method, args) -> switch (method.getName()) {
-            case "equals" -> proxy == args[0];
+            case "equals" -> name.equals(String.valueOf(args[0]));
             case "hashCode" -> name.hashCode();
             case "toString" -> name;
             default -> throw new UnsupportedOperationException(method.getName());
@@ -58,7 +58,7 @@ public class BlockModelTest {
                 }
             }
 
-            BlockModel model = BlockModel.of(blocks.length, blocks[0].length, blocks[0][0].length, (x, y, z) -> blocks[x][y][z]);
+            BlockModel model = BlockModel.of(blocks.length, blocks[0].length, blocks[0][0].length, (x, y, z) -> blocks[x][y][z], block -> true);
             for (BlockModel.Box box : model.boxes()) {
                 for (int x = box.x(); x < box.x() + box.sizeX(); x++) {
                     for (int y = box.y(); y < box.y() + box.sizeY(); y++) {
@@ -81,11 +81,21 @@ public class BlockModelTest {
 
     @Test
     public void equalBlocksAreMergedFromTheBottomToTheTop() {
-        BlockModel model = BlockModel.of(4, 3, 5, (x, y, z) -> y == 2 ? GLASS : STONE);
+        BlockModel model = BlockModel.of(4, 3, 5, (x, y, z) -> block(y == 2 ? "glass" : "stone"), block -> true);
 
         assertEquals(List.of(
                 new BlockModel.Box(0, 0, 0, 4, 2, 5, STONE),
                 new BlockModel.Box(0, 2, 0, 4, 1, 5, GLASS)
+        ), model.boxes());
+    }
+
+    @Test
+    public void partialBlocksAreNotMerged() {
+        BlockModel model = BlockModel.of(1, 2, 1, (x, y, z) -> STONE, block -> false);
+
+        assertEquals(List.of(
+                new BlockModel.Box(0, 0, 0, 1, 1, 1, STONE),
+                new BlockModel.Box(0, 1, 0, 1, 1, 1, STONE)
         ), model.boxes());
     }
 }

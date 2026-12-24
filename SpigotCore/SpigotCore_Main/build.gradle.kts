@@ -63,6 +63,7 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.hamcrest)
     testImplementation(libs.paperapi)
+    testImplementation(libs.nms)
 }
 
 mixins {

@@ -19,16 +19,20 @@
 
 package de.steamwar.display;
 
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.EmptyBlockGetter;
 import org.bukkit.block.data.BlockData;
+import org.bukkit.craftbukkit.block.data.CraftBlockData;
 import org.bukkit.util.Transformation;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 
 /**
- * Blocks for a {@link BlockHologram}. Equal blocks next to each other are merged, as every box is an entity for the client.
+ * Blocks for a {@link BlockHologram}. Equal full blocks next to each other are merged, as every box is an entity for the client.
  *
  * @param boxes ordered from the bottom to the top
  */
@@ -69,7 +73,15 @@ public record BlockModel(int sizeX, int sizeY, int sizeZ, List<Box> boxes) {
      * Takes a while for large models. It can run on any thread if the blocks can be read there.
      */
     public static BlockModel of(int sizeX, int sizeY, int sizeZ, BlockGetter getter) {
-        return new Merger(sizeX, sizeY, sizeZ, getter).merge();
+        return of(sizeX, sizeY, sizeZ, getter, BlockModel::isFullBlock);
+    }
+
+    static BlockModel of(int sizeX, int sizeY, int sizeZ, BlockGetter getter, Predicate<BlockData> mergeable) {
+        return new Merger(sizeX, sizeY, sizeZ, getter, mergeable).merge();
+    }
+
+    private static boolean isFullBlock(BlockData block) {
+        return ((CraftBlockData) block).getState().isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
     }
 
     /**
@@ -85,7 +97,13 @@ public record BlockModel(int sizeX, int sizeY, int sizeZ, List<Box> boxes) {
          */
         private final BlockData[] blocks;
 
-        private Merger(int sizeX, int sizeY, int sizeZ, BlockGetter getter) {
+        /**
+         * Others like slabs would be stretched.
+         */
+        private final Predicate<BlockData> mergeable;
+
+        private Merger(int sizeX, int sizeY, int sizeZ, BlockGetter getter, Predicate<BlockData> mergeable) {
+            this.mergeable = mergeable;
             this.sizeX = sizeX;
             this.sizeY = sizeY;
             this.sizeZ = sizeZ;
@@ -117,6 +135,11 @@ public record BlockModel(int sizeX, int sizeY, int sizeZ, List<Box> boxes) {
 
         private Box takeBox(int x, int y, int z) {
             BlockData block = blocks[index(x, y, z)];
+            if (!mergeable.test(block)) {
+                blocks[index(x, y, z)] = null;
+                return new Box(x, y, z, 1, 1, 1, block);
+            }
+
             int endX = x + 1;
             while (endX < sizeX && consistsOf(block, endX, endX + 1, y, y + 1, z, z + 1)) endX++;
             int endY = y + 1;

@@ -23,6 +23,7 @@ import org.junit.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import static org.junit.Assert.*;
 
@@ -95,5 +96,36 @@ public class PanelLayoutTest {
         click(0, 1);
         click(0.36, 1);
         assertEquals(List.of("a", "b", "c", "d", "e"), clicks);
+    }
+
+    private String texts(int row) {
+        return layout.rows().get(row).stream().map(cell -> cell.text().get()).collect(Collectors.joining(","));
+    }
+
+    @Test
+    public void sliderSelectsTheValueAtTheClickedPoint() {
+        int[] value = {50};
+        layout.addSlider(() -> "volume", 0, 100, () -> value[0], newValue -> value[0] = newValue);
+        layout.addSlider(() -> "level", 1, 3, () -> value[0], newValue -> value[0] = newValue);
+
+        assertEquals("volume" + ",§a■".repeat(5) + ",§8■".repeat(5), texts(0));
+        assertNull(layout.clickableAt(-0.01, layout.rowY(0) + 0.01));
+        click(0, 0);
+        assertEquals(0, value[0]);
+        click(WIDTH / 2 - 0.01, 0);
+        assertEquals(100, value[0]);
+        click(WIDTH / 4, 1);
+        assertEquals(2, value[0]);
+        assertEquals("level,§a■,§a■,§8■", texts(1));
+    }
+
+    @Test
+    public void choiceMarksAndSelectsTheOption() {
+        String[] selected = {"a"};
+        layout.addChoice(List.of("a", "b"), name -> name, () -> selected[0], option -> selected[0] = option);
+
+        assertEquals("§a● a,§7○ b", texts(0));
+        click(0.01, 0);
+        assertEquals("§7○ a,§a● b", texts(0));
     }
 }

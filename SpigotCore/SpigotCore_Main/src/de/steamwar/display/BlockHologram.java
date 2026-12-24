@@ -91,7 +91,7 @@ public class BlockHologram extends OwnedDisplay {
     }
 
     /**
-     * Shows another model instead. This sends every box again, so throttle it if players can trigger it.
+     * Shows another model instead, does nothing if the hologram is closed. This sends every box again, so throttle it if players can trigger it.
      */
     public void setModel(BlockModel model) {
         if (isOpen()) show(createEntities.apply(model));
@@ -125,8 +125,12 @@ public class BlockHologram extends OwnedDisplay {
 
     private static REntityServer createFullSize(Location corner, BlockModel model) {
         REntityServer server = new REntityServer();
+        // Every display would turn around its own corner
+        Location origin = corner.clone();
+        origin.setYaw(0);
+        origin.setPitch(0);
         for (BlockModel.Box box : model.boxes()) {
-            RBlockDisplay display = new RBlockDisplay(server, corner.clone().add(box.x(), box.y(), box.z()));
+            RBlockDisplay display = new RBlockDisplay(server, origin.clone().add(box.x(), box.y(), box.z()));
             display.setBlock(box.block());
             display.setBrightness(BRIGHTNESS);
             display.setViewRange(FULL_SIZE_VIEW_RANGE);

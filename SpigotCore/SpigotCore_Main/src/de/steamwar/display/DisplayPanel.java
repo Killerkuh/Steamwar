@@ -35,7 +35,11 @@ import org.joml.Vector3f;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.IntConsumer;
+import java.util.function.IntSupplier;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -49,6 +53,7 @@ import java.util.function.Supplier;
  * DisplayPanel panel = DisplayPanel.builder(player, location, 2.1, lamp::canUse)
  *         .text(() -> BauSystem.MESSAGE.parse("LAMP_TITLE", player))
  *         .setting(() -> BauSystem.MESSAGE.parse("LAMP_BRIGHTNESS", player, lamp.getBrightness()), lamp::changeBrightness)
+ *         .toggle(() -> BauSystem.MESSAGE.parse("LAMP_BLINKING", player), lamp::isBlinking, lamp::toggleBlinking)
  *         .buttons(new PanelButton(() -> BauSystem.MESSAGE.parse("LAMP_TOGGLE", player), lamp::toggle))
  *         .open();
  * }</pre>
@@ -116,6 +121,35 @@ public class DisplayPanel extends OwnedDisplay {
         }
 
         /**
+         * A text with ✔ or ✘ behind it.
+         */
+        public Builder toggle(Supplier<String> text, BooleanSupplier value, Runnable toggle) {
+            layout.addToggle(text, value, toggle);
+            return this;
+        }
+
+        /**
+         * All options next to each other, the selected one is marked.
+         */
+        public <T> Builder choice(List<T> options, Function<T, String> name, Supplier<T> selected, Consumer<T> select) {
+            layout.addChoice(options, name, selected, select);
+            return this;
+        }
+
+        /**
+         * A text on the left and a bar on the right, a click on the bar selects the value at this point.
+         * The bar has up to 10 steps, use a {@link #setting} if every value of a larger range has to be selectable.
+         *
+         * @param min    selected by the first step
+         * @param max    selected by the last step
+         * @param change gets the new value
+         */
+        public Builder slider(Supplier<String> text, int min, int max, IntSupplier value, IntConsumer change) {
+            layout.addSlider(text, min, max, value, change);
+            return this;
+        }
+
+        /**
          * One or more buttons of the same width next to each other.
          */
         public Builder buttons(PanelButton... buttons) {
@@ -124,7 +158,7 @@ public class DisplayPanel extends OwnedDisplay {
         }
 
         public DisplayPanel open() {
-            return new DisplayPanel(owner, new PanelPlane(bottom, owner.getLocation()), layout, canClick);
+            return new DisplayPanel(owner, new PanelPlane(bottom, owner.getLocation()), layout.copy(), canClick);
         }
     }
 
@@ -164,10 +198,16 @@ public class DisplayPanel extends OwnedDisplay {
         this.canClick = canClick;
 
         REntityServer server = new REntityServer();
-        createBackground(server);
-        createCells(server);
-        createInteractions(server);
-        update();
+        try {
+            createBackground(server);
+            createCells(server);
+            createInteractions(server);
+            update();
+        } catch (RuntimeException e) {
+            // The texts are code of the feature, nobody else could close the server if they fail
+            server.close();
+            throw e;
+        }
         show(server);
     }
 
