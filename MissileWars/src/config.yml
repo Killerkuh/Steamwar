@@ -7,6 +7,32 @@ EndTime: 200
 # Special
 Barrier: true
 
+# Rocket which the teams charge during the round and a player rides into the enemy base
+Ultimate:
+  # defaults to true if missing
+  Enabled: true
+  # Whether the rocket is also available in event fights
+  # defaults to false if missing
+  InEvents: false
+  # Ticks until the rocket is charged without any other charge source
+  # defaults to 6000 if missing
+  ChargeTime: 6000
+  # Percent per explosion that destroys blocks in the enemy half
+  # defaults to 0.4 if missing
+  ChargePerExplosion: 0.4
+  # Percent per killed enemy
+  # defaults to 4 if missing
+  ChargePerKill: 4
+  # Arrow hits until the rocket is shot down, fireballs count twice
+  # defaults to 3 if missing
+  RocketHealth: 3
+  # Ticks until the rocket runs out of fuel, boosting burns twice as much
+  # defaults to 200 if missing
+  RocketFlightTime: 200
+  # Explosion power if the pilot stays on the rocket, TNT has 4
+  # defaults to 7 if missing
+  RocketPower: 7
+
 Arena:
   MinX: 0
   MaxX: 0

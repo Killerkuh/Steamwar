@@ -20,10 +20,12 @@
 package de.steamwar.misslewars.listener;
 
 import de.steamwar.linkage.Linked;
+import de.steamwar.linkage.LinkedInstance;
 import de.steamwar.misslewars.FightState;
 import de.steamwar.misslewars.MWTeam;
 import de.steamwar.misslewars.MissileWars;
 import de.steamwar.misslewars.items.SpecialItem;
+import de.steamwar.misslewars.ultimate.RocketUltimate;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -43,6 +45,9 @@ import java.util.Set;
 @Linked
 public class ItemListener extends BasicListener {
 
+    @LinkedInstance
+    private RocketUltimate rocketUltimate;
+
     private Set<Integer> RED_ITEMS = new HashSet<>();
     private Set<Integer> BLUE_ITEMS = new HashSet<>();
 
@@ -61,6 +66,7 @@ public class ItemListener extends BasicListener {
     public void onItemClick(PlayerInteractEvent e) {
         ItemStack item = e.getItem();
         if (item == null) return;
+        if (rocketUltimate.isPilot(e.getPlayer())) return;
         if (e.getPlayer().hasCooldown(item.getType())) return;
         if (e.getAction() != Action.RIGHT_CLICK_BLOCK && e.getAction() != Action.RIGHT_CLICK_AIR) return;
 

@@ -58,6 +58,15 @@ public class Config {
     public static final boolean Barrier;
     public static final boolean Space;
 
+    // Rocket ultimate, charge values in percent and times in ticks
+    public static final boolean Ultimate;
+    public static final int UltimateChargeTime;
+    public static final double UltimateChargePerExplosion;
+    public static final double UltimateChargePerKill;
+    public static final int RocketHealth;
+    public static final int RocketFlightTime;
+    public static final double RocketPower;
+
     // Challenge
     public static UUID BlueLeader;
     public static UUID RedLeader;
@@ -119,6 +128,15 @@ public class Config {
         Space = config.getBoolean("Space", false);
 
         EventKampfID = Integer.parseInt(System.getProperty("fightID", "0"));
+
+        Ultimate = config.getBoolean("Ultimate.Enabled", true) && (!isEvent() || config.getBoolean("Ultimate.InEvents", false));
+        UltimateChargeTime = config.getInt("Ultimate.ChargeTime", 6000);
+        UltimateChargePerExplosion = config.getDouble("Ultimate.ChargePerExplosion", 0.4);
+        UltimateChargePerKill = config.getDouble("Ultimate.ChargePerKill", 4);
+        RocketHealth = config.getInt("Ultimate.RocketHealth", 3);
+        RocketFlightTime = config.getInt("Ultimate.RocketFlightTime", 200);
+        RocketPower = config.getDouble("Ultimate.RocketPower", 7);
+
         if (EventKampfID >= 1) {
             EventKampf = EventFight.byId(EventKampfID);
             if (EventKampf == null) {

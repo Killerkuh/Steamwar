@@ -35,6 +35,10 @@ dependencies {
 
     compileOnly(libs.nms)
     compileOnly(libs.fawe)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.hamcrest)
+    testImplementation(libs.paperapi)
 }
 
 tasks.register<FightServer>("MissileWars21") {

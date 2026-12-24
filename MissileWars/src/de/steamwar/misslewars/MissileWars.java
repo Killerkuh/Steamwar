@@ -22,12 +22,14 @@ package de.steamwar.misslewars;
 import de.steamwar.core.WorldIdentifier;
 import de.steamwar.linkage.AbstractLinker;
 import de.steamwar.linkage.SpigotLinker;
+import de.steamwar.message.Message;
 import de.steamwar.misslewars.items.CustomItem;
 import de.steamwar.misslewars.items.Missile;
 import de.steamwar.misslewars.slowmo.SlowMoRunner;
 import de.steamwar.network.NetworkSender;
 import de.steamwar.network.packets.common.FightEndsPacket;
 import de.steamwar.sql.SteamwarUser;
+import lombok.Getter;
 import org.bukkit.*;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
@@ -39,6 +41,8 @@ import java.util.stream.Collectors;
 
 public class MissileWars extends JavaPlugin {
     private static MissileWars plugin;
+    @Getter
+    private static Message message;
     private static MWTeam redTeam; //red has South side -> spawns missles towards north
     private static MWTeam blueTeam;
     private static FightState fightState;
@@ -49,6 +53,7 @@ public class MissileWars extends JavaPlugin {
     @Override
     public void onLoad() {
         plugin = this;
+        message = new Message("MissileWars", getClassLoader());
         fightState = FightState.WAITING;
     }
 
