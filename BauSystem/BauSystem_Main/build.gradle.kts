@@ -50,6 +50,11 @@ dependencies {
 
     implementation(libs.luaj)
     // implementation(files("$projectDir/../libs/YAPION-SNAPSHOT.jar"))
+
+    testImplementation(libs.junit)
+    testImplementation(libs.hamcrest)
+    // The palettes of the shipyard consist of materials
+    testImplementation(libs.paperapi)
 }
 
 mixins {
