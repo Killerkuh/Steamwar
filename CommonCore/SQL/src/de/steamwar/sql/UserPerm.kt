@@ -49,6 +49,7 @@ enum class UserPerm {
     TEAM,
     PUNISHMENTS,
     TICKET_LOG,
+    WHOIS,
     BUILD,
     CHECK,
     MODERATION,

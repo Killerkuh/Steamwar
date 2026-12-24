@@ -70,7 +70,7 @@ public class WhoisCommand extends SWCommand {
         sender.system("WHOIS_PREFIX", user.prefix().getColorCode() + user.prefix().getChatPrefix());
         sender.system("WHOIS_TEAM", new Message("WHOIS_TEAM_HOVER", team.getTeamName()), ClickEvent.runCommand("/team info #" + team.getTeamId()), team.getTeamColor(), team.getTeamKuerzel(), team.getTeamName());
 
-        if (!sender.user().hasPerm(UserPerm.TEAM)) return;
+        if (!sender.user().hasPerm(UserPerm.WHOIS)) return;
 
         sender.system("WHOIS_STREAMING", !StreamingCommand.isNotStreaming(user));
         if (sender.user().hasPerm(UserPerm.MODERATION) || sender.user().hasPerm(UserPerm.PREFIX_DEVELOPER)) {
@@ -176,7 +176,7 @@ public class WhoisCommand extends SWCommand {
 
     @AllArgsConstructor
     public enum WhoisParameterTypes {
-        ALL(Arrays.asList("-a", "-all"), UserPerm.TEAM),
+        ALL(Arrays.asList("-a", "-all"), UserPerm.WHOIS),
         MOD(Arrays.asList("-m", "-mod", "-mods"), UserPerm.MODERATION);
 
         @Getter
