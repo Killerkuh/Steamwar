@@ -208,6 +208,8 @@ include("MissileWars")
 
 include("Realtime")
 
+include("SchematicDetection")
+
 include("SchematicSystem")
 
 include(
