@@ -28,6 +28,7 @@ import de.steamwar.messages.PlayerChatter;
 import de.steamwar.sql.GameModeConfig;
 import de.steamwar.sql.UserPerm;
 import de.steamwar.velocitycore.ArenaMode;
+import de.steamwar.velocitycore.FightQueue;
 import de.steamwar.velocitycore.ServerStarter;
 import de.steamwar.velocitycore.ServerVersion;
 import de.steamwar.velocitycore.VelocityCore;
@@ -95,6 +96,7 @@ public class BuilderCloudCommand extends SWCommand {
         VelocityCore.schedule(() -> {
             VelocityCore.local.execute("deployarena.py", arenaMode.configFile.getName(), Integer.toString(version.getVersionSuffix()), map);
             ArenaMode.init();
+            FightQueue.reload();
             sender.system("BUILDERCLOUD_DEPLOY_FINISHED");
         }).schedule();
     }

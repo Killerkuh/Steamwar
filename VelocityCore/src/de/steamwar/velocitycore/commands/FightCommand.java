@@ -19,20 +19,14 @@
 
 package de.steamwar.velocitycore.commands;
 
-import com.velocitypowered.api.proxy.Player;
 import de.steamwar.command.SWCommand;
 import de.steamwar.linkage.EventMode;
 import de.steamwar.linkage.Linked;
 import de.steamwar.messages.Chatter;
-import de.steamwar.messages.Message;
 import de.steamwar.messages.PlayerChatter;
-import de.steamwar.persistent.Arenaserver;
-import de.steamwar.persistent.Subserver;
 import de.steamwar.sql.GameModeConfig;
 import de.steamwar.velocitycore.ArenaMode;
-import de.steamwar.velocitycore.ServerStarter;
-import de.steamwar.velocitycore.inventory.SWInventory;
-import de.steamwar.velocitycore.inventory.SWItem;
+import de.steamwar.velocitycore.FightQueue;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
@@ -64,9 +58,9 @@ public class FightCommand extends SWCommand {
         sender.sendMessage(start);
     }
 
-    static void createArena(PlayerChatter sender, String precommand, boolean allowMerging, GameModeConfig<String, String> arenaMode, String map, boolean historic, FightCallback callback) {
+    static void createArena(PlayerChatter sender, String precommand, GameModeConfig<String, String> arenaMode, String map, FightCallback callback) {
         if (arenaMode == null) {
-            getModes(sender, precommand, historic);
+            getModes(sender, precommand, false);
             return;
         }
 
@@ -74,58 +68,32 @@ public class FightCommand extends SWCommand {
             map = arenaMode.getRandomMap();
         }
 
-        if (!allowMerging) {
-            callback.run(sender, arenaMode, map);
-        } else {
-            suggestMerging(sender, arenaMode, map, callback);
-        }
+        callback.run(sender, arenaMode, map);
     }
 
-    private static void suggestMerging(PlayerChatter sender, GameModeConfig<String, String> mode, String map, FightCallback declineMerge) {
-        Arenaserver mergable = null;
-        synchronized (Subserver.getServerList()) {
-            for (Subserver subserver : Subserver.getServerList()) {
-                if (subserver instanceof Arenaserver arenaserver &&
-                        (mode.configFile.getName().replace(".yml", "").equals(arenaserver.getMode()) && arenaserver.isAllowMerge() && arenaserver.getRegisteredServer().getPlayersConnected().size() == 1)) {
-                    mergable = arenaserver;
-                    break;
-                }
-            }
-        }
-
-        if (mergable == null) {
-            declineMerge.run(sender, mode, map);
+    static void searchOpponent(PlayerChatter sender, String precommand, GameModeConfig<String, String> arenaMode, String map, boolean historic) {
+        if (arenaMode == null) {
+            FightQueue.sendList(sender, historic);
+            getModes(sender, precommand, historic);
             return;
         }
 
-        SWInventory inventory = new SWInventory(sender, 9, new Message("FIGHT_MERGE_TITLE"));
-        inventory.addItem(0, new SWItem("RED_DYE", new Message("FIGHT_MERGE_DECLINE")), click -> {
-            inventory.close();
-            declineMerge.run(sender, mode, map);
-        });
-        Arenaserver finalMergable = mergable;
-        SWItem item = new SWItem("YELLOW_DYE", new Message("FIGHT_MERGE_INFO", mode.GameName, finalMergable.getMap()));
-        item.addLore(new Message("FIGHT_MERGE_INFO_LORE_1", finalMergable.getRegisteredServer().getPlayersConnected().toArray(new Player[1])[0].getUsername()));
-        inventory.addItem(4, item, click -> {
-        });
-        inventory.addItem(8, new SWItem("LIME_DYE", new Message("FIGHT_MERGE_ACCEPT")), click -> {
-            if (Subserver.getServerList().contains(finalMergable)) {
-                finalMergable.sendPlayer(sender.getPlayer());
-            } else {
-                sender.system("FIGHT_MERGE_OFFLINE");
-                declineMerge.run(sender, mode, map);
-            }
-        });
-        inventory.open();
+        FightQueue.toggle(sender, arenaMode, map);
     }
 
     @Register
     public void fight(@Validator("arenaPlayer") PlayerChatter sender, @Mapper("nonHistoricArenaMode") @OptionalValue("") @AllowNull GameModeConfig<String, String> arenaMode, @Mapper("arenaMap") @OptionalValue("") @AllowNull String map) {
-        createArena(sender, "/fight ", true, arenaMode, map, false,
-                (p, mode, m) -> new ServerStarter().arena(mode, m).blueLeader(p.getPlayer()).callback(
-                        arena -> Chatter.broadcast().system("FIGHT_BROADCAST", new Message("FIGHT_BROADCAST_HOVER", p.getPlayer().getUsername()), ClickEvent.runCommand("/arena " + arena.getServer().getName()), mode.GameName, p.getPlayer().getUsername())
-                ).start()
-        );
+        searchOpponent(sender, "/fight ", arenaMode, map, false);
+    }
+
+    @Register(value = "accept", noTabComplete = true)
+    public void accept(@Validator("arenaPlayer") PlayerChatter sender, String opponent, @Mapper("nonHistoricArenaMode") GameModeConfig<String, String> arenaMode, @Mapper("arenaMap") @OptionalValue("") @AllowNull String map) {
+        FightQueue.accept(sender, opponent, arenaMode, map);
+    }
+
+    @Register(value = "leave", noTabComplete = true)
+    public void leave(PlayerChatter sender, @Mapper("nonHistoricArenaMode") GameModeConfig<String, String> arenaMode) {
+        FightQueue.leave(sender, arenaMode);
     }
 
     public interface FightCallback {

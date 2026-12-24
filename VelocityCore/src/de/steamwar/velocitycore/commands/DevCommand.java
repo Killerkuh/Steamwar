@@ -35,6 +35,7 @@ import de.steamwar.sql.Punishment;
 import de.steamwar.sql.SteamwarUser;
 import de.steamwar.sql.UserPerm;
 import de.steamwar.velocitycore.ArenaMode;
+import de.steamwar.velocitycore.FightQueue;
 import de.steamwar.velocitycore.ServerVersion;
 import de.steamwar.velocitycore.VelocityCore;
 import lombok.Getter;
@@ -81,6 +82,7 @@ public class DevCommand extends SWCommand {
 
         try {
             ArenaMode.init();
+            FightQueue.reload();
             sender.system("DEV_RELOAD_MODES_OK");
         } catch (Exception e) {
             sender.system("DEV_RELOAD_MODES_ERROR", e.getMessage());

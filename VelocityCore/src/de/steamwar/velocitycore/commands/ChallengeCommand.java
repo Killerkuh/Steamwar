@@ -30,6 +30,7 @@ import de.steamwar.messages.PlayerChatter;
 import de.steamwar.persistent.Subserver;
 import de.steamwar.sql.GameModeConfig;
 import de.steamwar.sql.IgnoreSystem;
+import de.steamwar.velocitycore.FightQueue;
 import de.steamwar.velocitycore.ServerStarter;
 import net.kyori.adventure.text.event.ClickEvent;
 
@@ -47,15 +48,10 @@ public class ChallengeCommand extends SWCommand {
 
     @Register(description = "CHALLENGE_USAGE")
     public void challenge(@Validator("arenaPlayer") PlayerChatter sender, @Validator("target") Player target, @Mapper("nonHistoricArenaMode") @OptionalValue("") @AllowNull GameModeConfig<String, String> arenaMode, @Mapper("arenaMap") @OptionalValue("") @AllowNull String map) {
-        FightCommand.createArena(sender, "/challenge " + target.getUsername() + " ", false, arenaMode, map, false, (chatter, mode, m) -> {
+        FightCommand.createArena(sender, "/challenge " + target.getUsername() + " ", arenaMode, map, (chatter, mode, m) -> {
             Player p = sender.getPlayer();
             if (challenges.containsKey(target) && challenges.get(target).contains(p)) {
-                challenges.remove(target);
-                challenges.remove(p);
-
-                new ServerStarter().arena(mode, m).blueLeader(sender.getPlayer()).redLeader(target).callback(
-                        arena -> Chatter.broadcast().system("CHALLENGE_BROADCAST", new Message("CHALLENGE_BROADCAST_HOVER"), ClickEvent.runCommand("/arena " + arena.getServer().getName()), mode.GameName, p, target)
-                ).start();
+                startDuel(p, target, mode, m);
             } else {
                 if (!challenges.containsKey(p)) {
                     challenges.put(p, new LinkedList<>());
@@ -69,6 +65,16 @@ public class ChallengeCommand extends SWCommand {
                 Chatter.of(target).system("CHALLENGE_ACCEPT", new Message("CHALLENGE_ACCEPT_HOVER"), ClickEvent.runCommand("/challenge " + p.getUsername() + " " + mode.getChatName() + " " + m));
             }
         });
+    }
+
+    public static void startDuel(Player blue, Player red, GameModeConfig<String, String> mode, String map) {
+        challenges.remove(blue);
+        challenges.remove(red);
+        FightQueue.fightStarts(blue, red);
+
+        new ServerStarter().arena(mode, map).blueLeader(blue).redLeader(red).callback(
+                arena -> Chatter.broadcast().system("CHALLENGE_BROADCAST", new Message("CHALLENGE_BROADCAST_HOVER"), ClickEvent.runCommand("/arena " + arena.getServer().getName()), mode.GameName, blue, red)
+        ).start();
     }
 
     @Validator(value = "target", local = true)

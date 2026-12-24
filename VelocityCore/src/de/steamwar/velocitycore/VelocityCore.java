@@ -190,6 +190,7 @@ public class VelocityCore implements ReloadablePlugin {
             getProxy().shutdown();
             return;
         }
+        FightQueue.reload();
 
         DiscordConfig discordConfig = DiscordConfig.load();
         if (discordConfig != null) {
