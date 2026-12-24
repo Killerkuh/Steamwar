@@ -34,6 +34,7 @@ import org.bukkit.entity.Player;
 import java.io.File;
 import java.lang.ref.SoftReference;
 import java.util.*;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -179,12 +180,9 @@ public class Trace {
 
         Set<ViewFlag> flagList = playerTraceShowData.getEffectiveViewFlags();
 
-        // Apply filters
-        Stream<TNTPoint> workingRecordsStream = records.stream();
-        for (ViewFlag flag : flagList) {
-            workingRecordsStream = flag.filter(workingRecordsStream);
-        }
-        List<TNTPoint> workingRecords = workingRecordsStream.collect(Collectors.toList());
+        List<TNTPoint> workingRecords = applyFilters(records.stream(), flagList);
+
+        Predicate<TNTPoint> isConnected = flagList.contains(ViewFlag.ADVANCED) ? connectVisible(workingRecords, flagList) : record -> false;
 
         // Bundle records at unique positions
         List<List<TNTPoint>> bundles = bundleRecords(workingRecords, playerTraceShowData.getBundleFilter());
@@ -194,13 +192,30 @@ public class Trace {
 
         for (List<TNTPoint> bundle : bundles) {
             entities.add(new TraceEntity(entityServer, bundle.get(0).getLocation(), bundle.get(0).isExplosion(), bundle,
-                    this));
+                    this, isConnected));
         }
 
         // Apply modifiers
         for (ViewFlag flag : flagList) {
             flag.modify(entityServer, entities);
         }
+    }
+
+    /**
+     * Only records with a visible predecessor are connected to it. The predecessors are filtered on their own,
+     * as they are not part of the records while a trace is still being recorded
+     */
+    private Predicate<TNTPoint> connectVisible(List<TNTPoint> records, Set<ViewFlag> flags) {
+        Set<TNTPoint> visiblePredecessors = Collections.newSetFromMap(new IdentityHashMap<>());
+        visiblePredecessors.addAll(applyFilters(records.stream().map(TNTPoint::getPrevious).flatMap(Optional::stream), flags));
+        return record -> record.getPrevious().filter(visiblePredecessors::contains).isPresent();
+    }
+
+    private List<TNTPoint> applyFilters(Stream<TNTPoint> records, Set<ViewFlag> flags) {
+        for (ViewFlag flag : flags) {
+            records = flag.filter(records);
+        }
+        return records.collect(Collectors.toList());
     }
 
     /**

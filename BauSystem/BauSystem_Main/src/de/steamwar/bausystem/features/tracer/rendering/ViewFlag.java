@@ -20,10 +20,7 @@
 package de.steamwar.bausystem.features.tracer.rendering;
 
 import de.steamwar.bausystem.features.tracer.TNTPoint;
-import de.steamwar.entity.RBlockDisplay;
 import de.steamwar.entity.REntityServer;
-import org.bukkit.Location;
-import org.bukkit.Material;
 import org.bukkit.util.Vector;
 
 import java.util.*;
@@ -34,9 +31,6 @@ import java.util.stream.Stream;
  * A settable flag that changes how a trace is rendered
  */
 public abstract class ViewFlag {
-    public static final Vector GRAVATY = new Vector(0.0, -0.04, 0.0);
-    public static final Vector DRAG_FACTOR = new Vector(0.98, 0.98, 0.98);
-
     /**
      * Static registry of static flags
      */
@@ -118,35 +112,7 @@ public abstract class ViewFlag {
     public static ViewFlag ADVANCED = new ViewFlag(true, false, "advanced", "a") {
         @Override
         public void modify(REntityServer server, List<TraceEntity> entities) {
-            for (TraceEntity entity : entities) {
-                TNTPoint representative = entity.getRecords().get(0);
-                Optional<TNTPoint> prev = representative.getPrevious();
-                if (prev.isEmpty()) continue;
-
-                TNTPoint previous = prev.get();
-                Location delta = representative.getLocation().clone().subtract(previous.getLocation());
-                Vector previousVelocity = previous.isAfterFirstExplosion() ? previous.getVelocity() : delta.toVector().clone().divide(DRAG_FACTOR).subtract(GRAVATY);
-
-                Location yLocation = previous.getLocation().clone().add(0, delta.getY(), 0);
-                if (yLocation.distanceSquared(representative.getLocation()) >= 1.0 / 256.0 && yLocation.distanceSquared(previous.getLocation()) >= 1.0 / 256.0) {
-                    RBlockDisplay y = new RBlockDisplay(server, yLocation);
-                    y.setBlock(Material.WHITE_STAINED_GLASS.createBlockData());
-                    y.setTransform(TraceEntity.TNT_VISUAL_TRANSFORM);
-                }
-
-                Location secoundLocation;
-                if (Math.abs(previousVelocity.getX()) >= Math.abs(previousVelocity.getZ())) {
-                    secoundLocation = previous.getLocation().clone().add(delta.getX(), delta.getY(), 0);
-                } else {
-                    secoundLocation = previous.getLocation().clone().add(0, delta.getY(), delta.getZ());
-                }
-
-                if (secoundLocation.distanceSquared(representative.getLocation()) >= 1.0 / 256.0 && secoundLocation.distanceSquared(previous.getLocation()) >= 1.0 / 256.0) {
-                    RBlockDisplay second = new RBlockDisplay(server, secoundLocation);
-                    second.setBlock(Material.WHITE_STAINED_GLASS.createBlockData());
-                    second.setTransform(TraceEntity.TNT_VISUAL_TRANSFORM);
-                }
-            }
+            entities.forEach(TraceEntity::showPath);
         }
     };
 

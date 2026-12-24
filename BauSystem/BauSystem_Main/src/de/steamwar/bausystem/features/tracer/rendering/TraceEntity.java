@@ -37,7 +37,9 @@ import org.bukkit.util.Transformation;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 /**
@@ -55,6 +57,21 @@ public class TraceEntity extends RBlockDisplay {
     );
 
     /**
+     * Size of the marker showing where a tnt was at a tick
+     */
+    private static final float TICK_MARKER_SCALE = 0.2F;
+
+    /**
+     * Size of the marker showing an explosion. Bigger than the tick marker, as tnt often explodes where it was the tick before
+     */
+    private static final float EXPLOSION_MARKER_SCALE = 0.3F;
+
+    /**
+     * Paths of bundled tnts starting and ending closer together than this are only rendered once
+     */
+    private static final double SAME_PATH_DISTANCE_SQUARED = 0.0625 * 0.0625;
+
+    /**
      * The records represented by this REntity
      */
     @Getter
@@ -68,11 +85,27 @@ public class TraceEntity extends RBlockDisplay {
     private final Trace trace;
     private final RInteraction hitbox;
 
-    public TraceEntity(REntityServer server, Location location, boolean isExplosion, List<TNTPoint> records, Trace trace) {
+    /**
+     * The glass showing the way the tnts took to get here
+     */
+    private final List<RBlockDisplay> path = new ArrayList<>();
+
+    private final Location location;
+    private final boolean isExplosion;
+
+    /**
+     * Whether the path between the given record and its predecessor should be rendered by {@link #showPath()}
+     */
+    private final Predicate<TNTPoint> isConnected;
+
+    public TraceEntity(REntityServer server, Location location, boolean isExplosion, List<TNTPoint> records, Trace trace, Predicate<TNTPoint> isConnected) {
         super(server, location);
         Material material = isExplosion ? Material.RED_STAINED_GLASS : Material.TNT;
         this.records = records;
         this.trace = trace;
+        this.location = location;
+        this.isExplosion = isExplosion;
+        this.isConnected = isConnected;
         uniqueTntIdsString = records.stream().map(TNTPoint::getTntId).distinct().map(Object::toString).collect(Collectors.joining(" "));
         hitbox = new RInteraction(server, location);
         hitbox.setInteractionHeight(TNT_VISUAL_SCALE);
@@ -84,12 +117,84 @@ public class TraceEntity extends RBlockDisplay {
         });
         setTransform(TNT_VISUAL_TRANSFORM);
         setBlock(material.createBlockData());
+    }
 
+    /**
+     * Transformation for a small cube in the center of a tnt
+     */
+    private static Transformation getMarkerTransform(float scale) {
+        return new Transformation(
+                new Vector3f(-scale / 2.0F, (TNT_VISUAL_SCALE - scale) / 2.0F, -scale / 2.0F),
+                new Quaternionf(0, 0, 0, 1),
+                new Vector3f(scale, scale, scale),
+                new Quaternionf(0, 0, 0, 1)
+        );
+    }
+
+    /**
+     * Renders the way the tnts took to get here as glass and shrinks this entity to a marker inside of it
+     */
+    public void showPath() {
+        setTransform(getMarkerTransform(isExplosion ? EXPLOSION_MARKER_SCALE : TICK_MARKER_SCALE));
+        if (isExplosion) {
+            setBlock(Material.RED_CONCRETE.createBlockData());
+        }
+
+        boolean isPathStart = false;
+        List<List<Location>> renderedPaths = new ArrayList<>();
+
+        for (TNTPoint record : records) {
+            TNTPoint previous = isConnected.test(record) ? record.getPrevious().orElse(null) : null;
+            if (previous == null) {
+                isPathStart = true;
+                continue;
+            }
+
+            List<Location> corners = TracePath.getCorners(previous, record);
+            if (renderedPaths.stream().anyMatch(rendered -> isSamePath(rendered, corners))) continue;
+            renderedPaths.add(corners);
+
+            for (int i = 1; i < corners.size(); i++) {
+                Location from = corners.get(i - 1);
+                Location to = corners.get(i);
+                if (TracePath.isVisible(from, to)) {
+                    addGlass(from, TracePath.getSegmentTransform(from, to));
+                }
+            }
+        }
+
+        if (isPathStart) {
+            addGlass(location, TNT_VISUAL_TRANSFORM);
+        }
+    }
+
+    private static boolean isSamePath(List<Location> a, List<Location> b) {
+        for (int i = 0; i < a.size(); i++) {
+            if (a.get(i).distanceSquared(b.get(i)) > SAME_PATH_DISTANCE_SQUARED) return false;
+        }
+        return true;
+    }
+
+    private void addGlass(Location location, Transformation transformation) {
+        RBlockDisplay glass = new RBlockDisplay(server, location);
+        glass.setTransform(transformation);
+        glass.setBlock(Material.WHITE_STAINED_GLASS.createBlockData());
+        if (isGlowing()) {
+            glass.setGlowing(true);
+        }
+        path.add(glass);
+    }
+
+    @Override
+    public void setGlowing(boolean glowing) {
+        super.setGlowing(glowing);
+        path.forEach(glass -> glass.setGlowing(glowing));
     }
 
     @Override
     public void die() {
         hitbox.die();
+        path.forEach(RBlockDisplay::die);
         super.die();
     }
 
