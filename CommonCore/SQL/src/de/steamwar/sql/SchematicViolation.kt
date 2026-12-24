@@ -39,6 +39,7 @@ object SchematicViolationTable : IntIdTable("SchematicViolation", "SchematicViol
     val version = integer("Version")
     val fight = optReference("FightId", FightTable, onDelete = ReferenceOption.SET_NULL).index()
     val replayTick = integer("ReplayTick").nullable()
+    val cannon = optReference("CannonId", SchematicIndexTable, onDelete = ReferenceOption.SET_NULL).index()
     val kind = enumerationByName("Kind", 32, SchematicViolation.Kind::class)
     val measured = integer("Measured")
     val limit = integer("LimitValue")
@@ -55,16 +56,18 @@ class SchematicViolation(id: EntityID<Int>) : IntEntity(id) {
          * @param version the revision of the [NodeData], see [NodeData.getRevisions]
          * @param fight `null` during a fight, its id only exists once it ended, see [setFight]
          * @param replayTick ticks since the start of the replay, `null` if the violation is about the number of elements
+         * @param cannon the id of the cannon in the [SchematicIndex], `null` if the violation is not about a single cannon
          * @return the id of the new violation
          */
         @JvmStatic
-        fun create(node: SchematicNode, version: Int, fight: Int?, replayTick: Int?, kind: Kind, measured: Int, limit: Int): Int =
+        fun create(node: SchematicNode, version: Int, fight: Int?, replayTick: Int?, cannon: Int?, kind: Kind, measured: Int, limit: Int): Int =
             useDb {
                 SchematicViolationTable.insertAndGetId {
                     it[this.node] = node.id
                     it[this.version] = version
                     it[this.fight] = fight?.let { id -> EntityID(id, FightTable) }
                     it[this.replayTick] = replayTick
+                    it[this.cannon] = cannon?.let { id -> EntityID(id, SchematicIndexTable) }
                     it[this.kind] = kind
                     it[this.measured] = measured
                     it[this.limit] = limit
@@ -101,6 +104,9 @@ class SchematicViolation(id: EntityID<Int>) : IntEntity(id) {
     val fight: Int?
         get() = fightId?.value
     val replayTick by SchematicViolationTable.replayTick
+    private val cannonId by SchematicViolationTable.cannon
+    val cannon: Int?
+        get() = cannonId?.value
     val kind by SchematicViolationTable.kind
     val measured by SchematicViolationTable.measured
     val limit by SchematicViolationTable.limit

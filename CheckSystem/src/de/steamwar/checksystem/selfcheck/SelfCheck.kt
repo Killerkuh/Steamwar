@@ -22,7 +22,9 @@ package de.steamwar.checksystem.selfcheck
 import de.steamwar.checksystem.CheckSession
 import de.steamwar.checksystem.CheckSystem
 import de.steamwar.detection.*
-import de.steamwar.sql.SchematicIndex.Element
+import de.steamwar.overlay.ElementOverlay
+import de.steamwar.overlay.Marker
+import de.steamwar.overlay.MarkerStyle
 import net.md_5.bungee.api.ChatMessageType
 import net.md_5.bungee.api.chat.ClickEvent
 import org.bukkit.Bukkit
@@ -100,7 +102,7 @@ class SelfCheck(private val session: CheckSession, version: Int) {
         }
 
         this.frame = frame
-        overlay = ElementOverlay(player)
+        overlay = ElementOverlay(CheckSystem.plugin, player)
         observer = SchematicObserver(session.arena.world, session.arena.blue, frame)
         Bukkit.getPluginManager().registerEvents(observer, CheckSystem.plugin)
         send("SELFCHECK_INTRO", session.schematic.name)
@@ -209,25 +211,25 @@ class SelfCheck(private val session: CheckSession, version: Int) {
 
             Step.LIGHTS_OFF -> {
                 lightsWhileOff = observer.visibleLights()
-                overlay.show(mapOf(Element.LIGHT to ownLightsWhileOff().map { Box.between(it, it) }))
+                show(MarkerStyle.LIGHT to ownLightsWhileOff().map { Box.between(it, it) })
                 proceed(Step.LIGHTS_ON)
             }
 
             Step.LIGHTS_ON -> {
                 lights = observer.searchlights(lightsWhileOff)
-                overlay.show(mapOf(Element.LIGHT to lightBoxes()))
+                show(MarkerStyle.LIGHT to lightBoxes())
                 proceed(Step.LIGHTS_CONFIRM)
             }
 
             Step.LIGHTS_CONFIRM -> {
-                overlay.show(emptyMap())
+                overlay.clear()
                 proceed(Step.BRIDGE)
             }
 
             Step.BRIDGE -> {
                 bridge = markedRegion()?.let(frame::toRelative) ?: return ask()
                 corners = arrayOfNulls(2)
-                overlay.show(emptyMap())
+                overlay.clear()
                 proceed(Step.LOOKOUT)
             }
 
@@ -258,7 +260,7 @@ class SelfCheck(private val session: CheckSession, version: Int) {
             return
         }
         cannons = observer.cannons()
-        overlay.show(mapOf(Element.CANNON to cannonBoxes()))
+        show(MarkerStyle.CANNON to cannonBoxes())
         proceed(Step.CANNONS_CONFIRM)
     }
 
@@ -278,11 +280,11 @@ class SelfCheck(private val session: CheckSession, version: Int) {
             send("SELFCHECK_MARKED_CORNER")
             return
         }
-        overlay.show(mapOf(markedElement() to listOf(region)))
+        show(markedStyle() to listOf(region))
         send("SELFCHECK_MARKED", region.maxX - region.minX, region.maxY - region.minY, region.maxZ - region.minZ)
     }
 
-    private fun markedElement() = if (step == Step.BRIDGE) Element.BRIDGE else Element.LOOKOUT
+    private fun markedStyle() = if (step == Step.BRIDGE) MarkerStyle.BRIDGE else MarkerStyle.LOOKOUT
 
     private fun markedRegion(): Box? {
         val (first, second) = corners
@@ -293,14 +295,12 @@ class SelfCheck(private val session: CheckSession, version: Int) {
         val elements = SchematicElements(lights, observer.shields(cannons), bridge, lookout)
         measurements = Measurements(cannons, elements)
         val findings = result.findings(measurements)
-        overlay.show(
-            mapOf(
-                Element.CANNON to cannonBoxes(),
-                Element.LIGHT to lightBoxes(),
-                Element.SHIELD to elements.shields.flatMap { shield -> shield.blocks.map { frame.toWorld(Box.between(it, it)) } },
-                Element.BRIDGE to listOfNotNull(bridge?.let(frame::toWorld)),
-                Element.LOOKOUT to listOfNotNull(lookout?.region?.let(frame::toWorld)),
-            )
+        show(
+            MarkerStyle.CANNON to cannonBoxes(),
+            MarkerStyle.LIGHT to lightBoxes(),
+            MarkerStyle.SHIELD to elements.shields.flatMap { shield -> shield.blocks.map { frame.toWorld(Box.between(it, it)) } },
+            MarkerStyle.BRIDGE to listOfNotNull(bridge?.let(frame::toWorld)),
+            MarkerStyle.LOOKOUT to listOfNotNull(lookout?.region?.let(frame::toWorld)),
         )
         if (findings.isEmpty()) {
             confirmRules()
@@ -348,7 +348,7 @@ class SelfCheck(private val session: CheckSession, version: Int) {
         if (!isReady()) return
         if (step == Step.LIGHTS_ON || step == Step.LIGHTS_CONFIRM) {
             step = Step.LIGHTS_OFF
-            overlay.show(emptyMap())
+            overlay.clear()
         }
         question++
         pasteAndAsk()
@@ -369,6 +369,9 @@ class SelfCheck(private val session: CheckSession, version: Int) {
      * @return if the player loaded the TNT, TNT of the schematic may not be removed
      */
     fun tntUnloaded(block: Block) = loadedTnt.remove(block) && block.type == Material.TNT
+
+    private fun show(vararg elements: Pair<MarkerStyle, Collection<Box>>) =
+        overlay.show(elements.flatMap { (style, boxes) -> boxes.map { Marker(style, it) } })
 
     private fun cannonBoxes() = cannons.flatMap { it.cannon.ignitionPoints }.map { frame.toWorld(Box.between(it, it)) }
 

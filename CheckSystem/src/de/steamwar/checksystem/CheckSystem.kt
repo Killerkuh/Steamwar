@@ -86,7 +86,8 @@ class CheckSystem : JavaPlugin() {
     }
 
     private fun enableCheck() {
-        registerListeners(CheckAccess(session), CopyProtection())
+        val access = CheckAccess(session)
+        registerListeners(access, CopyProtection())
         registerCommands(
             GamemodeCommand(),
             ResetArenaCommand(session),
@@ -94,6 +95,11 @@ class CheckSystem : JavaPlugin() {
             StateCommand(session),
             TntCommand(session),
         )
+        if (session.gameMode.SelfCheck.Enabled) {
+            val overlay = CheckOverlay(session, access)
+            session.onPaste = overlay::update
+            registerCommands(OverlayCommand(overlay))
+        }
         server.scheduler.runTask(this, Runnable { session.pasteSchematics() })
     }
 

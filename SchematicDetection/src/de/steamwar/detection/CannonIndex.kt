@@ -82,7 +82,7 @@ class CannonIndex @JvmOverloads constructor(
         val updated = cannons.toMutableList()
         val counted = HashSet<Int>()
         for (sighting in sightings) {
-            var index = updated.indexOfNearest(sighting)
+            var index = updated.indexOfNearest(sighting.cannon)
             if (index == -1) {
                 index = updated.size
                 updated += IndexedCannon(sighting.cannon, 0, false)
@@ -116,7 +116,7 @@ class CannonIndex @JvmOverloads constructor(
 
         val mainCannon = mainCannon()
         for (sighting in sightings) {
-            val known = cannons[cannons.indexOfNearest(sighting)]
+            val known = cannons[cannons.indexOfNearest(sighting.cannon)]
             val projectileLimit = if (known === mainCannon) limits.mainCannonProjectiles else limits.projectiles
             violations += listOfNotNull(
                 tooManyProjectiles(sighting, projectileLimit),
@@ -152,8 +152,11 @@ class CannonIndex @JvmOverloads constructor(
         return CannonViolation(CannonViolationKind.AUTO_CANNON_TOO_FEW_SHOTS, known.longestBurst, limit, burst.shots.first().firstTick, sighting.cannon)
     }
 
-    private fun List<IndexedCannon>.indexOfNearest(sighting: CannonSighting): Int {
-        val (index, distance) = map { it.cannon.ignitionPoints.distance(sighting.cannon.ignitionPoints) }
+    /** Position of the [cannon] in [cannons], -1 if it is not recorded. */
+    internal fun indexOf(cannon: Cannon) = cannons.indexOfNearest(cannon)
+
+    private fun List<IndexedCannon>.indexOfNearest(cannon: Cannon): Int {
+        val (index, distance) = map { it.cannon.ignitionPoints.distance(cannon.ignitionPoints) }
             .withIndex()
             .minByOrNull { it.value } ?: return -1
         return if (distance <= cannonDistance) index else -1

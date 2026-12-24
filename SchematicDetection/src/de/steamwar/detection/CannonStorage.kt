@@ -38,6 +38,20 @@ object CannonStorage {
     @JvmStatic
     fun load(node: SchematicNode, version: Int): CannonIndex = useDb { toIndex(rows(node, version)) }
 
+    /** @return the cannons by the id of their row */
+    @JvmStatic
+    fun loadById(node: SchematicNode, version: Int): Map<Int, IndexedCannon> = useDb {
+        val rows = rows(node, version)
+        rows.map { it.id.value }.zip(toIndex(rows).cannons).toMap()
+    }
+
+    /** @return the id of the row the [cannon] was recorded in, null if it was not recorded */
+    @JvmStatic
+    fun findId(node: SchematicNode, version: Int, cannon: Cannon): Int? = useDb {
+        val rows = rows(node, version)
+        rows.getOrNull(toIndex(rows).indexOf(cannon))?.id?.value
+    }
+
     /**
      * Adds the cannons seen in one self-check, see [CannonIndex.record].
      *

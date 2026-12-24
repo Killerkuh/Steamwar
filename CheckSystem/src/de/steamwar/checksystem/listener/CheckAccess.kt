@@ -37,7 +37,12 @@ class CheckAccess(private val session: CheckSession) : Listener {
 
     private fun mayJoin(user: SteamwarUser?): Boolean {
         if (user == null) return false
-        if (user.getId() == session.schematic.owner) return true
+        return isOwner(user) || isChecker(user)
+    }
+
+    fun isOwner(user: SteamwarUser) = user.getId() == session.schematic.owner
+
+    fun isChecker(user: SteamwarUser): Boolean {
         if (user.hasPerm(UserPerm.ADMINISTRATION)) return true
 
         val checkers = session.gameMode.Checkers

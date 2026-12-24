@@ -156,6 +156,7 @@ public class ScrubbableReplay implements Listener, ReplaySession {
     private final REntityServer entityServer = new REntityServer();
     private final Map<Integer, LiveEntity> liveEntities = new HashMap<>();
     private final ReplayScrubHotbar hotbar;
+    private final ReplayOverlay overlay;
     private final BukkitTask task;
 
     private final Integer previousRandomTickSpeed;
@@ -193,6 +194,7 @@ public class ScrubbableReplay implements Listener, ReplaySession {
         }
 
         hotbar = new ReplayScrubHotbar(this);
+        overlay = ReplayOverlay.ENABLED ? new ReplayOverlay() : null;
         task = Bukkit.getScheduler().runTaskTimer(FightSystem.getPlugin(), this::onServerTick, 1, 1);
     }
 
@@ -243,6 +245,13 @@ public class ScrubbableReplay implements Listener, ReplaySession {
 
     public ReplayScrubHotbar getHotbar() {
         return hotbar;
+    }
+
+    /**
+     * @return null if {@link ReplayOverlay#ENABLED} is not set
+     */
+    public ReplayOverlay getOverlay() {
+        return overlay;
     }
 
     public void togglePause() {
@@ -370,6 +379,7 @@ public class ScrubbableReplay implements Listener, ReplaySession {
         closed = true;
         task.cancel();
         hotbar.close();
+        if (overlay != null) overlay.close();
         HandlerList.unregisterAll(this);
         entityServer.close();
         for (LiveEntity live : liveEntities.values()) {
@@ -700,6 +710,7 @@ public class ScrubbableReplay implements Listener, ReplaySession {
         }
 
         schematic.pasteClipboardSync();
+        if (overlay != null) overlay.schematicPasted(team);
 
         LongArrayList positions = new LongArrayList();
         IntArrayList oldStates = new IntArrayList();

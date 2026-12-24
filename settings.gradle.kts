@@ -212,6 +212,8 @@ include("Realtime")
 
 include("SchematicDetection")
 
+include("SchematicOverlay")
+
 include("SchematicSystem")
 
 include(
