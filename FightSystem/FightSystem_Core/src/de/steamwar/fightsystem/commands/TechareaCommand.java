@@ -19,6 +19,7 @@
 
 package de.steamwar.fightsystem.commands;
 
+import de.steamwar.entity.CBox;
 import de.steamwar.entity.CWireframe;
 import de.steamwar.entity.REntityServer;
 import de.steamwar.fightsystem.ArenaMode;
@@ -26,22 +27,33 @@ import de.steamwar.fightsystem.Config;
 import de.steamwar.fightsystem.states.FightState;
 import de.steamwar.fightsystem.states.OneShotStateDependent;
 import de.steamwar.linkage.Linked;
+import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Player;
 
 @Linked
 public class TechareaCommand extends FightSWCommand {
+
+    private static final int OPACITY = 51; // 20%
+
     private REntityServer entityServer = new REntityServer();
 
     public TechareaCommand() {
         super(ArenaMode.Check, FightState.All, "techarea");
         new OneShotStateDependent(ArenaMode.Check, FightState.All, () -> {
             if (!entityServer.getEntities().isEmpty()) return;
-            CWireframe wireframe = new CWireframe(entityServer);
+            Location min = Config.BlueInsetRegion.getMinLocation(Config.world);
+            Location max = Config.BlueInsetRegion.getMaxLocation(Config.world).subtract(1, 1, 1);
+            BlockData block = Material.RED_CONCRETE.createBlockData();
 
-            wireframe.setPos1(Config.BlueInsetRegion.getMinLocation(Config.world));
-            wireframe.setPos2(Config.BlueInsetRegion.getMaxLocation(Config.world).subtract(1, 1, 1));
-            wireframe.setBlock(Material.RED_CONCRETE.createBlockData());
+            CWireframe wireframe = new CWireframe(entityServer);
+            wireframe.setPos1And2(min, max);
+            wireframe.setBlock(block);
+
+            CBox box = new CBox(entityServer);
+            box.setColor(block.getMapColor().setAlpha(OPACITY));
+            box.setPos1And2(min, max);
         });
     }
 
