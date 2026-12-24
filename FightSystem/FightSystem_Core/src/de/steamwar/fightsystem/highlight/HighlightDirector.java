@@ -67,6 +67,8 @@ public class HighlightDirector extends StateDependent {
     @Override
     public void enable() {
         if (ArenaMode.Replay.contains(Config.mode)) {
+            // Otherwise a replay that was fast-forwarded with /tick sprint would also skip the show and the time to watch it
+            Bukkit.getServerTickManager().stopSprinting();
             // The recording removes all remaining players and TNT right after the end of the fight
             finishTape();
             scheduleShow(SHOW_DELAY);
