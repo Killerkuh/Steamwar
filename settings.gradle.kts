@@ -180,6 +180,8 @@ include(
     "BauSystem:BauSystem_RegionFixed"
 )
 
+include("CheckSystem")
+
 include("CommandFramework")
 
 include("CLI")

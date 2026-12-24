@@ -1,0 +1,114 @@
+/*
+ *   This file is a part of the SteamWar software.
+ *
+ *   Copyright (C) 2026 SteamWar.de-Serverteam
+ *
+ *   This program is free software: you can redistribute it and/or modify
+ *   it under the terms of the GNU Affero General Public License as published by
+ *   the Free Software Foundation, either version 3 of the License, or
+ *   (at your option) any later version.
+ *
+ *   This program is distributed in the hope that it will be useful,
+ *   but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ *   GNU Affero General Public License for more details.
+ *
+ *   You should have received a copy of the GNU Affero General Public License
+ *   along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package de.steamwar.checksystem
+
+import de.steamwar.checksystem.arena.ArenaFreeze
+import de.steamwar.checksystem.arena.ArenaSide
+import de.steamwar.checksystem.arena.CheckArena
+import de.steamwar.checksystem.listener.FightRules
+import de.steamwar.sql.GameModeConfig
+import de.steamwar.sql.NodeData
+import de.steamwar.sql.SchematicNode
+import org.bukkit.Bukkit
+import org.bukkit.Material
+
+enum class CheckPhase {
+    /** The schematic is pasted like it was submitted */
+    SETUP,
+
+    /** The schematic is in the state it has in a running fight and the rules of the fight apply */
+    FIGHT,
+}
+
+/**
+ * The state of the running check: the [schematic] stands on the blue side of the [arena], the red side is the target for
+ * its cannons.
+ */
+class CheckSession(val schematic: SchematicNode, val gameMode: GameModeConfig<Material, String>) {
+
+    val arena = CheckArena(Bukkit.getWorlds().first(), gameMode)
+
+    var phase = CheckPhase.SETUP
+        private set
+
+    /** If exploding TNT destroys blocks */
+    var tntDamage = true
+
+    private val fightRules = FightRules(this)
+
+    init {
+        arena.blue.load(schematic)
+        if (schematic.isPrepared()) {
+            // The revision before the preparation shows what the preparation changed
+            arena.red.load(schematic, NodeData.getRevisions(schematic) - 1)
+        } else {
+            randomPublicSchematic()?.let { arena.red.load(it) }
+        }
+    }
+
+    private fun randomPublicSchematic(): SchematicNode? =
+        gameMode.Schematic.Publics.shuffled().firstNotNullOfOrNull { SchematicNode.getSchematicNode(it) }
+            ?: (listOf(gameMode.Schematic.Type) + gameMode.Schematic.SubTypes).firstNotNullOfOrNull {
+                SchematicNode.getAllSchematicsOfType(0, it.toDB()).randomOrNull()
+            }
+
+    fun togglePhase() {
+        when (phase) {
+            CheckPhase.SETUP -> {
+                phase = CheckPhase.FIGHT
+                arena.sides.forEach(ArenaSide::applyReplacements)
+                fightRules.enable()
+            }
+
+            CheckPhase.FIGHT -> pasteSchematics()
+        }
+    }
+
+    /**
+     * Resets the whole arena including everything outside of the two sides.
+     */
+    fun resetArena() {
+        arena.reset()
+        pasteSchematics()
+    }
+
+    fun pasteSchematics() {
+        if (phase == CheckPhase.FIGHT) {
+            phase = CheckPhase.SETUP
+            fightRules.disable()
+        }
+
+        ArenaFreeze.during {
+            arena.blue.paste()
+            pasteDisarmedTarget()
+        }
+    }
+
+    fun pasteTarget() {
+        ArenaFreeze.during { pasteDisarmedTarget() }
+        if (phase == CheckPhase.FIGHT) arena.red.applyReplacements()
+    }
+
+    private fun pasteDisarmedTarget() {
+        arena.red.paste()
+        // The target must not blow itself up
+        arena.red.replace(Material.TNT, Material.RED_WOOL)
+    }
+}

@@ -1,0 +1,5 @@
+name: CheckSystem
+version: "1.0"
+main: de.steamwar.checksystem.CheckSystem
+depend: [ SpigotCore, KotlinCore, WorldEdit ]
+api-version: "1.21"
