@@ -23,6 +23,7 @@ import com.velocitypowered.api.proxy.Player;
 import de.steamwar.messages.Chatter;
 import de.steamwar.messages.Message;
 import de.steamwar.messages.PlayerChatter;
+import de.steamwar.persistent.FightSearch;
 import de.steamwar.persistent.Subserver;
 import de.steamwar.sql.GameModeConfig;
 import de.steamwar.sql.IgnoreSystem;
@@ -37,14 +38,17 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+
+import static de.steamwar.persistent.Storage.fightSearches;
 
 /**
  * Players looking for an opponent with /fight or /historic. They can keep playing until they are matched.
  * Two players match if they chose the same map or at least one of them chose none.
  * If their maps differ, the player already waiting is asked whether the other map is okay.
+ * The searches themselves are kept in {@link de.steamwar.persistent.Storage} to survive a softreload.
  */
 @UtilityClass
 public class FightQueue {
@@ -52,8 +56,7 @@ public class FightQueue {
     private static final long ANNOUNCE_COOLDOWN = TimeUnit.SECONDS.toMillis(30);
     private static final long FIGHT_START_TIME = TimeUnit.SECONDS.toMillis(10);
 
-    private static final List<Search> searches = new CopyOnWriteArrayList<>();
-    private static final Map<Search, Long> lastAnnounced = new ConcurrentHashMap<>();
+    private static final Map<FightSearch, Long> lastAnnounced = new ConcurrentHashMap<>();
     private static final Map<Player, Long> lastFightStart = new ConcurrentHashMap<>();
 
     /**
@@ -70,52 +73,118 @@ public class FightQueue {
             return;
         }
 
-        Search search = new Search(player, mode, map);
+        FightSearch search = new FightSearch(player, mode.configFile.getName().replace(".yml", ""), map);
         if (!addOrRemove(search)) {
             sender.system("FIGHT_QUEUE_LEFT", mode.GameName);
             return;
         }
 
-        List<Search> opponents = searches.stream().filter(search::canFight).toList();
-        for (Search opponent : opponents) {
-            if (opponent.mapMatches(search) && claim(opponent, search)) {
-                startFight(opponent, search);
-                return;
+        List<FightSearch> opponents = findOpponents(search);
+        if (match(search, mode, opponents)) return;
+        // Someone else was matched with this player in the meantime
+        if (!fightSearches.contains(search)) return;
+
+        sender.system("FIGHT_QUEUE_JOINED", new Message("FIGHT_QUEUE_LEAVE_HOVER"), clickEvent(search, mode), mode.GameName, mapMessage(search));
+        List<FightSearch> otherMaps = opponents.stream().filter(opponent -> !opponent.mapMatches(search)).toList();
+        otherMaps.forEach(opponent -> sendTo(sender, opponent));
+        announce(search, mode, otherMaps);
+    }
+
+    /**
+     * Adapts the searches to the current gamemodes, call it after these were reloaded.
+     * If a chosen map is gone any map is okay, which can also match waiting players.
+     */
+    public static void reload() {
+        if (VelocityCore.get().getConfig().isEventmode()) {
+            fightSearches.clear();
+            return;
+        }
+
+        for (FightSearch search : fightSearches) {
+            Player player = search.player();
+            GameModeConfig<String, String> mode = getMode(search);
+            if (!player.isActive() || inArena(player)) {
+                // Disconnects and server switches during a softreload are missed
+                fightSearches.remove(search);
+            } else if (mode == null || !mode.isActive()) {
+                if (fightSearches.remove(search)) Chatter.of(player).system("FIGHT_QUEUE_LEFT", search.mode());
+            } else if (search.map() != null) {
+                updateMap(search, mode);
             }
         }
-        // Someone else was matched with this player in the meantime
-        if (!searches.contains(search)) return;
 
-        sender.system("FIGHT_QUEUE_JOINED", new Message("FIGHT_QUEUE_LEAVE_HOVER"), search.clickEvent(), mode.GameName, search.mapMessage());
-        List<Search> otherMaps = opponents.stream().filter(opponent -> !opponent.mapMatches(search)).toList();
-        otherMaps.forEach(opponent -> opponent.sendTo(sender));
-        announce(search, otherMaps);
+        for (FightSearch search : fightSearches) {
+            GameModeConfig<String, String> mode = getMode(search);
+            if (mode == null || !fightSearches.contains(search) || isPunished(search.player())) continue;
+            match(search, mode, findOpponents(search));
+        }
+    }
+
+    private static void updateMap(FightSearch search, GameModeConfig<String, String> mode) {
+        String map = mode.convertToRealMapName(search.map());
+        if (search.map().equals(map)) return;
+
+        synchronized (fightSearches) {
+            int index = fightSearches.indexOf(search);
+            if (index == -1) return;
+            fightSearches.set(index, new FightSearch(search.player(), search.mode(), map));
+        }
+        if (map == null) Chatter.of(search.player()).system("FIGHT_QUEUE_MAP_GONE", search.map(), mode.GameName);
     }
 
     /**
      * @return if the player is searching now
      */
-    private static synchronized boolean addOrRemove(Search search) {
-        if (searches.remove(search)) return false;
+    private static boolean addOrRemove(FightSearch search) {
+        synchronized (fightSearches) {
+            if (fightSearches.remove(search)) return false;
 
-        searches.removeIf(other -> other.player().equals(search.player()) && other.sameMode(search));
-        searches.add(search);
-        return true;
+            fightSearches.removeIf(other -> other.player().equals(search.player()) && other.mode().equals(search.mode()));
+            fightSearches.add(search);
+            return true;
+        }
+    }
+
+    private static List<FightSearch> findOpponents(FightSearch search) {
+        return fightSearches.stream().filter(other -> canFight(search, other)).toList();
+    }
+
+    private static boolean canFight(FightSearch search, FightSearch other) {
+        UUID player = search.player().getUniqueId();
+        UUID opponent = other.player().getUniqueId();
+        return !player.equals(opponent) && search.mode().equals(other.mode()) && !inArena(other.player())
+                && !IgnoreSystem.isIgnored(player, opponent)
+                && !IgnoreSystem.isIgnored(opponent, player)
+                && !isPunished(other.player());
+    }
+
+    /**
+     * @return if a fight starts
+     */
+    private static boolean match(FightSearch search, GameModeConfig<String, String> mode, List<FightSearch> opponents) {
+        for (FightSearch opponent : opponents) {
+            if (opponent.mapMatches(search) && claim(opponent, search)) {
+                startFight(opponent, search, mode);
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
      * @return false if one of the players stopped searching or was matched with someone else
      */
-    private static synchronized boolean claim(Search first, Search second) {
-        if (!searches.contains(first) || !searches.contains(second)) return false;
+    private static boolean claim(FightSearch first, FightSearch second) {
+        synchronized (fightSearches) {
+            if (!fightSearches.contains(first) || !fightSearches.contains(second)) return false;
 
-        fightStarts(first.player());
-        fightStarts(second.player());
-        return true;
+            fightStarts(first.player());
+            fightStarts(second.player());
+            return true;
+        }
     }
 
-    private static void startFight(Search waiting, Search joining) {
-        GameModeConfig<String, String> mode = joining.mode();
+    private static void startFight(FightSearch waiting, FightSearch joining, GameModeConfig<String, String> mode) {
         String map = joining.map() != null ? joining.map() : waiting.map();
         if (map == null) map = mode.getRandomMap();
 
@@ -124,21 +193,21 @@ public class FightQueue {
         ChallengeCommand.startDuel(waiting.player(), joining.player(), mode, map);
     }
 
-    private static void announce(Search search, List<Search> otherMaps) {
+    private static void announce(FightSearch search, GameModeConfig<String, String> mode, List<FightSearch> otherMaps) {
         long now = System.currentTimeMillis();
         if (now - lastAnnounced.getOrDefault(search, 0L) < ANNOUNCE_COOLDOWN) return;
         lastAnnounced.put(search, now);
 
         Set<Player> informed = new HashSet<>();
         informed.add(search.player());
-        for (Search opponent : otherMaps) {
+        for (FightSearch opponent : otherMaps) {
             Player player = opponent.player();
             informed.add(player);
-            Chatter.of(player).system("FIGHT_QUEUE_ASK_MAP", new Message("FIGHT_BROADCAST_HOVER", search.player()), search.clickEvent(), search.player(), search.mode().GameName, search.map());
-            showTitle(player, "FIGHT_QUEUE_ASK_MAP_TITLE", new Message("FIGHT_QUEUE_FOUND_SUBTITLE", search.player(), search.mode().GameName, search.map()));
+            Chatter.of(player).system("FIGHT_QUEUE_ASK_MAP", new Message("FIGHT_BROADCAST_HOVER", search.player()), clickEvent(search, mode), search.player(), mode.GameName, search.map());
+            showTitle(player, "FIGHT_QUEUE_ASK_MAP_TITLE", new Message("FIGHT_QUEUE_FOUND_SUBTITLE", search.player(), mode.GameName, search.map()));
         }
 
-        Chatter.allPlayers().filter(player -> !informed.contains(player)).map(Chatter::of).forEach(search::sendTo);
+        Chatter.allPlayers().filter(player -> !informed.contains(player)).forEach(player -> sendTo(Chatter.of(player), search));
     }
 
     private static void showTitle(Player player, String title, Message subtitle) {
@@ -147,19 +216,41 @@ public class FightQueue {
     }
 
     public static void sendList(PlayerChatter sender, boolean historic) {
-        List<Search> listed = searches.stream().filter(search -> search.mode().Server.Historic == historic).toList();
-        if (listed.isEmpty()) return;
+        boolean first = true;
+        for (FightSearch search : fightSearches) {
+            GameModeConfig<String, String> mode = getMode(search);
+            if (mode == null || mode.Server.Historic != historic) continue;
 
-        sender.system("FIGHT_QUEUE_LIST_HEAD");
-        for (Search search : listed) {
+            if (first) sender.system("FIGHT_QUEUE_LIST_HEAD");
+            first = false;
+
             Player player = search.player();
             Message hover = player.equals(sender.getPlayer()) ? new Message("FIGHT_QUEUE_LEAVE_HOVER") : new Message("FIGHT_BROADCAST_HOVER", player);
-            sender.prefixless("FIGHT_QUEUE_LIST_ENTRY", hover, search.clickEvent(), search.mode().GameName, player, search.mapMessage());
+            sender.prefixless("FIGHT_QUEUE_LIST_ENTRY", hover, clickEvent(search, mode), mode.GameName, player, mapMessage(search));
         }
     }
 
     public static void sendSearches(Chatter chatter) {
-        searches.forEach(search -> search.sendTo(chatter));
+        fightSearches.forEach(search -> sendTo(chatter, search));
+    }
+
+    private static void sendTo(Chatter chatter, FightSearch search) {
+        GameModeConfig<String, String> mode = getMode(search);
+        if (mode == null) return;
+
+        chatter.system(mode.Server.Historic ? "HISTORIC_BROADCAST" : "FIGHT_BROADCAST", new Message("FIGHT_BROADCAST_HOVER", search.player()), clickEvent(search, mode), mode.GameName, search.player(), mapMessage(search));
+    }
+
+    /**
+     * Runs the command that matches the search, or stops it for the searching player.
+     */
+    private static ClickEvent clickEvent(FightSearch search, GameModeConfig<String, String> mode) {
+        String command = (mode.Server.Historic ? "/historic " : "/fight ") + mode.getChatName();
+        return ClickEvent.runCommand(search.map() == null ? command : command + " " + search.map());
+    }
+
+    private static Object mapMessage(FightSearch search) {
+        return search.map() == null ? "" : new Message("CHALLENGE_CHALLENGED_MAP", search.map());
     }
 
     /**
@@ -167,56 +258,33 @@ public class FightQueue {
      */
     public static void fightStarts(Player player) {
         lastFightStart.put(player, System.currentTimeMillis());
-        searches.removeIf(search -> search.player().equals(player));
+        fightSearches.removeIf(search -> search.player().equals(player));
     }
 
     public static void joinedArena(Player player) {
-        if (searches.removeIf(search -> search.player().equals(player))) {
+        if (fightSearches.removeIf(search -> search.player().equals(player))) {
             Chatter.of(player).system("FIGHT_QUEUE_LEFT_ARENA");
         }
     }
 
     public static void remove(Player player) {
-        searches.removeIf(search -> search.player().equals(player));
+        fightSearches.removeIf(search -> search.player().equals(player));
         lastAnnounced.keySet().removeIf(search -> search.player().equals(player));
         lastFightStart.remove(player);
+    }
+
+    /**
+     * @return null if the gamemode does not exist anymore
+     */
+    private static GameModeConfig<String, String> getMode(FightSearch search) {
+        return ArenaMode.getByInternal(search.mode());
     }
 
     private static boolean inArena(Player player) {
         return Subserver.isArena(Subserver.getSubserver(player));
     }
 
-    private record Search(Player player, GameModeConfig<String, String> mode, String map) {
-
-        private boolean sameMode(Search other) {
-            return mode.getChatName().equals(other.mode.getChatName());
-        }
-
-        private boolean mapMatches(Search other) {
-            return map == null || other.map == null || map.equals(other.map);
-        }
-
-        private boolean canFight(Search other) {
-            return !player.equals(other.player) && sameMode(other) && !inArena(other.player)
-                    && !IgnoreSystem.isIgnored(player.getUniqueId(), other.player.getUniqueId())
-                    && !IgnoreSystem.isIgnored(other.player.getUniqueId(), player.getUniqueId())
-                    && !SteamwarUser.get(other.player.getUniqueId()).isPunished(Punishment.PunishmentType.NoFightServer);
-        }
-
-        /**
-         * Runs the command that matches this search, or stops it for the searching player.
-         */
-        private ClickEvent clickEvent() {
-            String command = (mode.Server.Historic ? "/historic " : "/fight ") + mode.getChatName();
-            return ClickEvent.runCommand(map == null ? command : command + " " + map);
-        }
-
-        private Object mapMessage() {
-            return map == null ? "" : new Message("CHALLENGE_CHALLENGED_MAP", map);
-        }
-
-        private void sendTo(Chatter chatter) {
-            chatter.system(mode.Server.Historic ? "HISTORIC_BROADCAST" : "FIGHT_BROADCAST", new Message("FIGHT_BROADCAST_HOVER", player), clickEvent(), mode.GameName, player, mapMessage());
-        }
+    private static boolean isPunished(Player player) {
+        return SteamwarUser.get(player.getUniqueId()).isPunished(Punishment.PunishmentType.NoFightServer);
     }
 }

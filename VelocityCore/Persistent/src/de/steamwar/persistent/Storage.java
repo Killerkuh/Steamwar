@@ -25,10 +25,13 @@ import lombok.experimental.UtilityClass;
 
 import java.sql.Timestamp;
 import java.util.*;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 @UtilityClass
 public class Storage {
     public static final Map<Player, List<Player>> challenges = new HashMap<>();
+
+    public static final List<FightSearch> fightSearches = new CopyOnWriteArrayList<>(); // Compound changes synchronize on the list
 
     public static final Map<Player, Player> lastChats = new HashMap<>();
 
