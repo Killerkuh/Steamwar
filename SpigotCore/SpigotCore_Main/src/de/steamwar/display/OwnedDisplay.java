@@ -24,6 +24,7 @@ import org.bukkit.World;
 import org.bukkit.entity.Player;
 
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 
@@ -41,7 +42,7 @@ abstract class OwnedDisplay {
 
     OwnedDisplay(Player owner, World world) {
         this.owner = owner;
-        this.world = world;
+        this.world = Objects.requireNonNull(world, "The location of a display needs a world");
     }
 
     /**
@@ -82,7 +83,7 @@ abstract class OwnedDisplay {
     }
 
     /**
-     * Has to be called whenever a player enters a world. The client forgets all entities then.
+     * Has to be called whenever a player enters a world or respawns, as the client may forget all entities then.
      */
     static void updateWorld(Player player) {
         open.forEach(display -> {

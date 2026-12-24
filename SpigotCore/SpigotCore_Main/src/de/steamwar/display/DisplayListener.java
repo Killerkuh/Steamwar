@@ -19,6 +19,7 @@
 
 package de.steamwar.display;
 
+import com.destroystokyo.paper.event.player.PlayerPostRespawnEvent;
 import de.steamwar.linkage.Linked;
 import de.steamwar.linkage.LinkedTimer;
 import org.bukkit.event.EventHandler;
@@ -43,6 +44,11 @@ public class DisplayListener implements Listener {
 
     @EventHandler
     public void onWorldChange(PlayerChangedWorldEvent event) {
+        OwnedDisplay.updateWorld(event.getPlayer());
+    }
+
+    @EventHandler
+    public void onRespawn(PlayerPostRespawnEvent event) {
         OwnedDisplay.updateWorld(event.getPlayer());
     }
 

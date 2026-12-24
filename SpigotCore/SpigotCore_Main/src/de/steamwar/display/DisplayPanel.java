@@ -201,7 +201,8 @@ public class DisplayPanel extends OwnedDisplay {
         show(server -> {
             createBackground(server);
             createCells(server);
-            createInteractions(server);
+            // Otherwise nobody could click on what is behind a panel with only texts
+            if (layout.isClickable()) createInteractions(server);
         });
     }
 
@@ -224,6 +225,7 @@ public class DisplayPanel extends OwnedDisplay {
                 RTextDisplay display = new RTextDisplay(server, plane.at(cell.x(), layout.rowY(row) + TEXT_OFFSET));
                 display.setBrightness(BRIGHTNESS);
                 display.setBackgroundColor(TRANSPARENT);
+                display.setLineWidth(Integer.MAX_VALUE);
                 display.setTransform(new Transformation(new Vector3f(), new Quaternionf(), new Vector3f(TEXT_SCALE), new Quaternionf()));
                 ShownCell shownCell = new ShownCell(cell, display);
                 shownCell.update();

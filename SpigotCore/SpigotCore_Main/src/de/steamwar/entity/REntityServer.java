@@ -31,6 +31,7 @@ import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -192,6 +193,14 @@ public class REntityServer implements Listener {
 
         lastLocation.put(player, to);
         updateViewer(player, toX, toZ);
+    }
+
+    /**
+     * Teleports are no moves for Bukkit, without this entities at the target only appear once the player moves there.
+     */
+    @EventHandler(ignoreCancelled = true, priority = EventPriority.MONITOR)
+    public void onTeleport(PlayerTeleportEvent e) {
+        if (e.getFrom().getWorld() == e.getTo().getWorld()) onMove(e);
     }
 
     @EventHandler

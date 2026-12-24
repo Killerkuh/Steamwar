@@ -133,6 +133,10 @@ class PanelLayout {
         return rows;
     }
 
+    boolean isClickable() {
+        return rows.stream().flatMap(List::stream).anyMatch(cell -> cell.action() != null);
+    }
+
     /**
      * @param row counted from the top
      * @return the bottom of the row
