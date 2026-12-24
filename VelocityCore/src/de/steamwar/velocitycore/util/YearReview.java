@@ -83,6 +83,13 @@ public record YearReview(int year, List<PlayedSession> sessions, List<PlayedFigh
         return ranking(sessions, session -> session.start().getHour(), session -> 1).stream().findFirst().map(Map.Entry::getKey);
     }
 
+    /**
+     * How often the player joined between 0:00 and 5:00.
+     */
+    public long nightJoins() {
+        return sessions.stream().filter(session -> session.start().getHour() < 5).count();
+    }
+
     public long count(Result result) {
         return fights.stream().filter(fight -> fight.result() == result).count();
     }
@@ -143,9 +150,9 @@ public record YearReview(int year, List<PlayedSession> sessions, List<PlayedFigh
     public Title title() {
         if (longestWinStreak() >= 10) return Title.UNSTOPPABLE;
         if (schematicChecks.accepted() >= 5) return Title.ENGINEER;
-        if (fights.size() >= 10 && fightsLed() * 2 >= fights.size()) return Title.COMMANDER;
         if (fights.size() >= 100) return Title.GLADIATOR;
-        if (sessions.size() >= 10 && favouriteJoinHour().filter(hour -> hour < 5).isPresent()) return Title.NIGHT_OWL;
+        if (fights.size() >= 10 && fightsLed() * 2 >= fights.size()) return Title.COMMANDER;
+        if (sessions.size() >= 10 && nightJoins() * 2 > sessions.size()) return Title.NIGHT_OWL;
         if (hoursPlayed() >= 50) return Title.REGULAR;
         return Title.RECRUIT;
     }
@@ -187,8 +194,8 @@ public record YearReview(int year, List<PlayedSession> sessions, List<PlayedFigh
     public enum Title {
         UNSTOPPABLE,
         ENGINEER,
-        COMMANDER,
         GLADIATOR,
+        COMMANDER,
         NIGHT_OWL,
         REGULAR,
         RECRUIT
