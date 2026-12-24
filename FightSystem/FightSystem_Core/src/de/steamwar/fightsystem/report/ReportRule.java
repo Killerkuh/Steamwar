@@ -31,9 +31,9 @@ import java.util.List;
  * A rule a schematic can be reported for.
  *
  * @param key   the name of the limit in the config, or the text of the confirmation
- * @param limit the value of the limit, null for confirmations
+ * @param limit the value of the limit as shown to players, null for confirmations
  */
-public record ReportRule(String key, Integer limit) {
+public record ReportRule(String key, Number limit) {
 
     /**
      * @return the limits and confirmations of the current game mode
@@ -48,7 +48,8 @@ public record ReportRule(String key, Integer limit) {
         rules.add(new ReportRule("MainCannonProjectiles", limits.MainCannonProjectiles));
         rules.add(new ReportRule("AutoCannons", limits.AutoCannons));
         rules.add(new ReportRule("AutoCannonMinShots", limits.AutoCannonMinShots));
-        rules.add(new ReportRule("AutoCannonMinTicks", limits.AutoCannonMinTicks));
+        // Players read ticks as redstone ticks, the limit is in game ticks
+        rules.add(new ReportRule("AutoCannonMinTicks", limits.AutoCannonMinTicks / 20.0));
         rules.add(new ReportRule("Lights", limits.Lights));
         selfCheck.Confirmations.forEach(confirmation -> rules.add(new ReportRule(confirmation, null)));
         return rules;
