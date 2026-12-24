@@ -68,9 +68,11 @@ jobs:
 
           api_url="${GITHUB_API_URL:-${GITHUB_SERVER_URL}/api/v1}"
 
+          # This job is itself a required check, so an immediate merge is always refused with 405.
+          # Schedule it instead, Gitea merges once the check is green and the PR is approved.
           curl -fsS -X POST \
             -H "Accept: application/json" \
             -H "Authorization: token ${GITHUB_TOKEN}" \
             -H "Content-Type: application/json" \
-            -d '{"Do":"merge","delete_branch_after_merge":true}' \
+            -d '{"Do":"merge","delete_branch_after_merge":true,"merge_when_checks_succeed":true}' \
             "${api_url}/repos/${GITHUB_REPOSITORY}/pulls/${pr_number}/merge"
