@@ -25,4 +25,5 @@ ViewPart:
     - info
     - load
     - gui
+    - panel
     - download

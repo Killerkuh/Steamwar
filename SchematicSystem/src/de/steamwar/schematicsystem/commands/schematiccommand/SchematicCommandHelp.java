@@ -57,7 +57,8 @@ public class SchematicCommandHelp {
                 "HELP_VIEW_5",
                 "HELP_VIEW_6",
                 "HELP_VIEW_7",
-                "HELP_VIEW_8"
+                "HELP_VIEW_8",
+                "HELP_VIEW_9"
         }),
         BEARBEITUNG("HELP_EDIT", "HELP_EDIT_HOVER", new String[]{
                 "HELP_EDIT_1",

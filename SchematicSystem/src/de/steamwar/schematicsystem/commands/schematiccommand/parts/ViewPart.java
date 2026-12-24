@@ -26,6 +26,7 @@ import de.steamwar.schematicsystem.SchematicSystem;
 import de.steamwar.schematicsystem.commands.schematiccommand.GUI;
 import de.steamwar.schematicsystem.commands.schematiccommand.SchematicCommand;
 import de.steamwar.schematicsystem.commands.schematiccommand.SchematicCommandUtils;
+import de.steamwar.schematicsystem.commands.schematiccommand.SchematicPanel;
 import de.steamwar.sql.NodeData;
 import de.steamwar.sql.SchematicNode;
 import de.steamwar.sql.SteamwarUser;
@@ -118,6 +119,11 @@ public class ViewPart extends SWCommand {
     @Register("gui")
     public void gui(Player player) {
         GUI.list(player);
+    }
+
+    @Register("panel")
+    public void panel(Player player) {
+        SchematicPanel.toggle(player);
     }
 
     @Register("download")

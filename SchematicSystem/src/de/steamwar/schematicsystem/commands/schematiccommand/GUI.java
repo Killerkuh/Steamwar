@@ -93,6 +93,24 @@ public class GUI {
         });
     }
 
+    /**
+     * Opens the properties of a schematic without a list behind them, going back closes the inventory.
+     */
+    static void manage(Player player, SchematicNode node) {
+        info(player, node, new SchematicSelector(player, SchematicSelector.selectSchematic(), ignored -> {
+        }) {
+            @Override
+            public void reOpen() {
+                player.closeInventory();
+            }
+
+            @Override
+            public void reOpenDirUp() {
+                player.closeInventory();
+            }
+        });
+    }
+
     private static void info(Player player, SchematicNode node, SchematicSelector back) {
         SteamwarUser user = getUser(player);
         SWInventory inv = new SWInventory(player, 9 * 2, node.generateBreadcrumbs(user));
