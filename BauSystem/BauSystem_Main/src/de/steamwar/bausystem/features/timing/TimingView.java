@@ -44,6 +44,9 @@ import java.util.Optional;
 class TimingView implements SWPlayer.Component {
 
     private static final double DIAGRAM_DISTANCE = 4;
+
+    /** The displays of the probes are inside of blocks, where it is dark */
+    private static final Display.Brightness FULL_BRIGHTNESS = new Display.Brightness(15, 15);
     private static final int DIAGRAM_BACKGROUND = 0xD0101018;
     private static final Transformation DIAGRAM_TRANSFORM = transformation(0, 0.4F);
     private static final Transformation LABEL_TRANSFORM = transformation(0, 0.6F);
@@ -133,12 +136,14 @@ class TimingView implements SWPlayer.Component {
         Location corner = new Location(player.getWorld(), probe.x(), probe.y(), probe.z());
         RBlockDisplay marker = new RBlockDisplay(entityServer, corner);
         marker.setTransform(MARKER_TRANSFORM);
+        marker.setBrightness(FULL_BRIGHTNESS);
         marker.setBlock(Material.LIGHT_BLUE_STAINED_GLASS.createBlockData());
 
         RTextDisplay label = new RTextDisplay(entityServer, corner.clone().add(0.5, 0.4, 0.5));
         label.setBillboard(Display.Billboard.CENTER);
         label.setTransform(LABEL_TRANSFORM);
         label.setSeeThrough(true);
+        label.setBrightness(FULL_BRIGHTNESS);
         label.setText(TimingText.label(player, probe, timing));
     }
 
@@ -148,7 +153,7 @@ class TimingView implements SWPlayer.Component {
         text.setAlignment(TextDisplay.TextAlignment.LEFT);
         text.setLineWidth(Integer.MAX_VALUE);
         text.setBackgroundColor(DIAGRAM_BACKGROUND);
-        text.setBrightness(new Display.Brightness(15, 15));
+        text.setBrightness(FULL_BRIGHTNESS);
         text.setText(TimingText.diagram(player, timing.getMeasurement(), timing.getReference()));
     }
 }

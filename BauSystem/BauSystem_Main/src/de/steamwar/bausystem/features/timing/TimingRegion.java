@@ -27,6 +27,7 @@ import lombok.Getter;
 import lombok.Setter;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.TNTPrimed;
 
 import java.util.*;
@@ -113,7 +114,9 @@ class TimingRegion {
             readings.put(probe, ProbeReader.read(world.getBlockAt(probe.x(), probe.y(), probe.z())));
         }
 
-        Optional<Measurement> finished = analyzer.tick(readings, dispensed, tntPrimed, tntExploded, !tnt.isEmpty());
+        // TNT that flew out of the ticking chunks never explodes, waiting for it would only delay the result
+        boolean tntPresent = tnt.stream().anyMatch(Entity::isTicking);
+        Optional<Measurement> finished = analyzer.tick(readings, dispensed, tntPrimed, tntExploded, tntPresent);
         dispensed.clear();
         tntPrimed = 0;
         tntExploded = 0;
