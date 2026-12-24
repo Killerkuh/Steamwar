@@ -39,6 +39,10 @@ public class NewYearCommand extends SWCommand {
     @Register(noTabComplete = true)
     public void genericCommand(Player player) {
         if (PortalCommand.noPermissions(player)) return;
+        if (newYearShow.isRealShowRunning()) {
+            LobbySystem.getMessage().send("NEW_YEAR_PREVIEW_BLOCKED", player);
+            return;
+        }
 
         boolean running = newYearShow.togglePreview();
         LobbySystem.getMessage().send(running ? "NEW_YEAR_PREVIEW_STARTED" : "NEW_YEAR_PREVIEW_STOPPED", player);

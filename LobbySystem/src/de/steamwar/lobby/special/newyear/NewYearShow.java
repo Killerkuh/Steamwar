@@ -56,6 +56,7 @@ public class NewYearShow {
     private static final ZoneId ZONE = ZoneId.of("Europe/Berlin");
     private static final long COUNTDOWN_SECONDS = Duration.ofHours(1).toSeconds();
     private static final long FIREWORK_SECONDS = Duration.ofMinutes(5).toSeconds();
+    private static final long FINALE_SECONDS = 20;
     private static final long PREVIEW_COUNTDOWN_SECONDS = 15;
     private static final int FINAL_SECONDS = 10;
 
@@ -66,6 +67,7 @@ public class NewYearShow {
     private static final double MIN_FIREWORK_RADIUS = 20;
     private static final double MAX_FIREWORK_RADIUS = 50;
     private static final int MIDNIGHT_FIREWORKS = 16;
+    private static final int FINALE_FIREWORKS = 4;
 
     private static final List<Color> COLORS = List.of(Color.YELLOW, Color.ORANGE, Color.RED, Color.FUCHSIA, Color.AQUA, Color.BLUE, Color.LIME, Color.WHITE);
 
@@ -95,6 +97,18 @@ public class NewYearShow {
         return secondsLeft <= COUNTDOWN_SECONDS && secondsLeft > -FIREWORK_SECONDS;
     }
 
+    static boolean isFinale(long secondsLeft) {
+        return secondsLeft <= FINALE_SECONDS - FIREWORK_SECONDS;
+    }
+
+    /**
+     * @return {@code true} if the show is running because of the new year and not because of a preview
+     */
+    public boolean isRealShowRunning() {
+        ZonedDateTime now = ZonedDateTime.now(ZONE);
+        return isRunning(secondsLeft(now, closestNewYear(now)));
+    }
+
     /**
      * Starts a preview with a short countdown, or stops the running one.
      *
@@ -115,7 +129,12 @@ public class NewYearShow {
     private void update() {
         ZonedDateTime now = ZonedDateTime.now(ZONE);
         ZonedDateTime newYear = closestNewYear(now);
-        long secondsLeft = secondsLeft(now, previewMidnight == null ? newYear : previewMidnight);
+        long secondsLeft = secondsLeft(now, newYear);
+        if (isRunning(secondsLeft)) {
+            previewMidnight = null;
+        } else if (previewMidnight != null) {
+            secondsLeft = secondsLeft(now, previewMidnight);
+        }
         if (!isRunning(secondsLeft)) {
             stop();
             return;
@@ -124,16 +143,19 @@ public class NewYearShow {
         String year = String.valueOf(newYear.getYear());
         if (skyText == null) {
             spawnSkyText();
+            updateSkyText(secondsLeft, year);
         } else if (secondsLeft <= 0 && lastSecondsLeft > 0) {
             celebrateMidnight(year);
         }
 
         if (secondsLeft != lastSecondsLeft) {
-            lastSecondsLeft = secondsLeft;
             updateSkyText(secondsLeft, year);
         }
         if (secondsLeft <= 0 && !Bukkit.getOnlinePlayers().isEmpty()) {
-            launchFirework(random.nextDouble() * 2 * Math.PI);
+            int fireworks = isFinale(secondsLeft) ? FINALE_FIREWORKS : 1;
+            for (int i = 0; i < fireworks; i++) {
+                launchFirework(random.nextDouble() * 2 * Math.PI);
+            }
         }
     }
 
@@ -159,6 +181,7 @@ public class NewYearShow {
     }
 
     private void updateSkyText(long secondsLeft, String year) {
+        lastSecondsLeft = secondsLeft;
         if (secondsLeft <= 0) {
             skyText.setText((secondsLeft % 2 == 0 ? "§6§l" : "§e§l") + year);
         } else if (secondsLeft <= FINAL_SECONDS) {
