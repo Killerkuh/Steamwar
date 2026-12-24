@@ -29,7 +29,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 
 /**
- * Something made of display entities that everybody in its world sees until it is closed or its owner leaves.
+ * Something made of display entities that everybody in its world or only the owner sees until it is closed or its owner leaves.
  * Only for the main thread.
  */
 abstract class OwnedDisplay {
@@ -38,11 +38,13 @@ abstract class OwnedDisplay {
 
     final Player owner;
     private final World world;
+    private final boolean onlyForOwner;
     private REntityServer server = null;
 
-    OwnedDisplay(Player owner, World world) {
+    OwnedDisplay(Player owner, World world, boolean onlyForOwner) {
         this.owner = owner;
         this.world = Objects.requireNonNull(world, "The location of a display needs a world");
+        this.onlyForOwner = onlyForOwner;
     }
 
     /**
@@ -63,9 +65,13 @@ abstract class OwnedDisplay {
 
         REntityServer previous = server;
         server = newServer;
-        world.getPlayers().forEach(server::addPlayer);
+        world.getPlayers().stream().filter(this::isVisibleFor).forEach(server::addPlayer);
         open.add(this);
         if (previous != null) previous.close();
+    }
+
+    private boolean isVisibleFor(Player player) {
+        return world.equals(player.getWorld()) && (!onlyForOwner || owner.equals(player));
     }
 
     boolean isOpen() {
@@ -88,7 +94,7 @@ abstract class OwnedDisplay {
     static void updateWorld(Player player) {
         open.forEach(display -> {
             display.server.removePlayer(player);
-            if (display.world.equals(player.getWorld())) display.server.addPlayer(player);
+            if (display.isVisibleFor(player)) display.server.addPlayer(player);
         });
     }
 

@@ -46,7 +46,7 @@ import java.util.function.Supplier;
 
 /**
  * A panel with texts and buttons that floats in the world. Everybody in its world sees it, the owner gets the button
- * they look at highlighted. It stays open until it is closed or the owner leaves.
+ * they look at highlighted. With {@link Builder#onlyForOwner()} nobody else sees it. It stays open until it is closed or the owner leaves.
  * <p>
  * All texts are suppliers. They are evaluated when the panel opens, after every click and on {@link #update()}.
  * <pre>{@code
@@ -98,6 +98,7 @@ public class DisplayPanel extends OwnedDisplay {
         private final Location bottom;
         private final Predicate<Player> canClick;
         private final PanelLayout layout;
+        private boolean onlyForOwner = false;
 
         private Builder(Player owner, Location bottom, double width, Predicate<Player> canClick) {
             this.owner = owner;
@@ -158,8 +159,16 @@ public class DisplayPanel extends OwnedDisplay {
             return this;
         }
 
+        /**
+         * For panels with content that is not meant for everybody in the world.
+         */
+        public Builder onlyForOwner() {
+            onlyForOwner = true;
+            return this;
+        }
+
         public DisplayPanel open() {
-            return new DisplayPanel(owner, bottom.getWorld(), new PanelPlane(bottom, owner.getLocation()), layout.copy(), canClick);
+            return new DisplayPanel(owner, bottom.getWorld(), new PanelPlane(bottom, owner.getLocation()), layout.copy(), canClick, onlyForOwner);
         }
     }
 
@@ -192,8 +201,8 @@ public class DisplayPanel extends OwnedDisplay {
     private final Map<PanelLayout.Cell, ShownCell> cells = new IdentityHashMap<>();
     private ShownCell hovered = null;
 
-    private DisplayPanel(Player owner, World world, PanelPlane plane, PanelLayout layout, Predicate<Player> canClick) {
-        super(owner, world);
+    private DisplayPanel(Player owner, World world, PanelPlane plane, PanelLayout layout, Predicate<Player> canClick, boolean onlyForOwner) {
+        super(owner, world, onlyForOwner);
         this.plane = plane;
         this.layout = layout;
         this.canClick = canClick;

@@ -33,7 +33,8 @@ import java.util.List;
 import java.util.function.BiConsumer;
 
 /**
- * Shows a {@link BlockModel} in the world without placing blocks. Everybody in its world sees it. It stays until it is
+ * Shows a {@link BlockModel} in the world without placing blocks. Everybody in its world sees it,
+ * unless it is only for its owner. It stays until it is
  * closed or the owner leaves.
  * <pre>{@code
  * BlockModel model = BlockModel.of(3, 2, 3, (x, y, z) -> y == 0 || x == 1 && z == 1 ? stone : null);
@@ -66,7 +67,14 @@ public class BlockHologram extends OwnedDisplay {
      * @param maxLength how much space it has to turn
      */
     public static BlockHologram turning(Player owner, Location bottom, double maxLength, double maxHeight, BlockModel model) {
-        return new BlockHologram(owner, bottom, maxLength, maxHeight, model);
+        return new BlockHologram(owner, bottom, maxLength, maxHeight, model, false);
+    }
+
+    /**
+     * Like {@link #turning}, but nobody else sees it. For models that are not meant for everybody in the world.
+     */
+    public static BlockHologram turningOnlyForOwner(Player owner, Location bottom, double maxLength, double maxHeight, BlockModel model) {
+        return new BlockHologram(owner, bottom, maxLength, maxHeight, model, true);
     }
 
     /**
@@ -78,15 +86,15 @@ public class BlockHologram extends OwnedDisplay {
         return new BlockHologram(owner, corner, model);
     }
 
-    private BlockHologram(Player owner, Location bottom, double maxLength, double maxHeight, BlockModel model) {
-        super(owner, bottom.getWorld());
+    private BlockHologram(Player owner, Location bottom, double maxLength, double maxHeight, BlockModel model, boolean onlyForOwner) {
+        super(owner, bottom.getWorld(), onlyForOwner);
         Location center = bottom.clone();
         this.createEntities = (server, newModel) -> createTurning(server, center, maxLength, maxHeight, newModel);
         show(server -> createEntities.accept(server, model));
     }
 
     private BlockHologram(Player owner, Location corner, BlockModel model) {
-        super(owner, corner.getWorld());
+        super(owner, corner.getWorld(), false);
         // Every display would turn around its own corner
         Location origin = corner.clone();
         origin.setYaw(0);
