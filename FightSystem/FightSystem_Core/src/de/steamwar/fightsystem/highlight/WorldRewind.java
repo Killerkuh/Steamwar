@@ -22,6 +22,7 @@ package de.steamwar.fightsystem.highlight;
 import de.steamwar.fightsystem.Config;
 import io.papermc.paper.math.BlockPosition;
 import io.papermc.paper.math.Position;
+import lombok.Getter;
 import net.minecraft.world.level.block.Block;
 import org.bukkit.Material;
 import org.bukkit.block.data.BlockData;
@@ -47,6 +48,7 @@ public class WorldRewind {
     private static final int BLOCKS_PER_TICK = 4096;
     private static final BlockData AIR = Material.AIR.createBlockData();
 
+    @Getter
     private final List<BlockLoss> losses;
     private final Map<BlockPosition, BlockData> shown = new HashMap<>();
     private final Queue<Map.Entry<BlockPosition, BlockData>> pending = new ArrayDeque<>();

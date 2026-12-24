@@ -82,11 +82,13 @@ public class HighlightScene {
     private final int rank;
     private final int startTick;
     private final TapeClock clock;
-    private final CameraPath path;
+    private final Shell leader;
 
     private final List<FlyingShell> shells = new ArrayList<>();
     private final List<Debris> debris = new ArrayList<>();
     private WorldRewind rewind = null;
+    private CameraPath path = null;
+    private boolean cut = false;
     private RTextDisplay counter = null;
     private Vector fromPosition = null;
     private Vector fromTarget = null;
@@ -94,10 +96,10 @@ public class HighlightScene {
     private String speed = "1";
     private int leadInTicks = 0;
     private int playTicks = 0;
-    private int orbitTicks = 0;
     private int destroyedBlocks = 0;
     private int spawnedDebris = 0;
     private boolean playing = false;
+    private boolean impactReached = false;
     private boolean restoring = false;
 
     public HighlightScene(HighlightTape tape, Impact impact, int rank) {
@@ -105,10 +107,9 @@ public class HighlightScene {
         this.impact = impact;
         this.rank = rank;
 
-        Shell leader = impact.shells().stream().max(Comparator.comparingDouble(shell -> shell.getStart().distanceSquared(shell.getEnd()))).orElseThrow();
-        startTick = findStart(leader);
+        leader = impact.shells().stream().max(Comparator.comparingDouble(shell -> shell.getStart().distanceSquared(shell.getEnd()))).orElseThrow();
+        startTick = findStart();
         clock = new TapeClock(startTick, impact.firstTick(), impact.lastTick());
-        path = new CameraPath(impact, leader, startTick, Config.SpecSpawn.toVector(), rank % 2 == 0);
 
         impact.shells().stream()
                 .sorted(Comparator.comparingInt(Shell::getLastTick))
@@ -116,7 +117,7 @@ public class HighlightScene {
                 .forEach(shells::add);
     }
 
-    private int findStart(Shell leader) {
+    private int findStart() {
         int latest = impact.firstTick() - MIN_FLIGHT_TICKS;
         int start = Math.max(leader.getFirstTick(), impact.firstTick() - MAX_FLIGHT_TICKS);
         while (start < latest && leader.getOrigin() != Side.NONE && tape.sideAt(leader.at(start)) == leader.getOrigin()) {
@@ -177,19 +178,31 @@ public class HighlightScene {
             fromPosition = show.getCameraPosition();
             fromTarget = show.getCameraTarget();
             rewind = new WorldRewind(tape.getLosses(), impact.center(), startTick);
+            planPath();
             audience.forEach(this::announce);
         }
         leadInTicks++;
 
-        double share = CameraPath.smooth((double) leadInTicks / LEAD_IN_TICKS);
-        show.moveCamera(blend(fromPosition, path.position(startTick, 0), share), blend(fromTarget, path.target(startTick), share));
+        if (cut) {
+            if (leadInTicks == 1) show.cutCamera(path.position(0), path.target(0));
+        } else {
+            double share = CameraPath.smooth((double) leadInTicks / LEAD_IN_TICKS);
+            show.moveCamera(CameraPath.blend(fromPosition, path.position(0), share), CameraPath.blend(fromTarget, path.target(0), share));
+        }
 
         boolean rewound = leadInTicks >= REWIND_DELAY && rewind.advance(audience);
         playing = rewound && leadInTicks >= LEAD_IN_TICKS;
     }
 
-    private static Vector blend(Vector from, Vector to, double share) {
-        return from.clone().add(to.clone().subtract(from).multiply(share));
+    private void planPath() {
+        ArenaTerrain terrain = new ArenaTerrain(rewind.getLosses());
+        List<Vector> crater = rewind.getLosses().stream()
+                .filter(loss -> loss.tick() >= impact.firstTick() && loss.tick() <= impact.lastTick())
+                .map(loss -> new Vector(loss.x() + 0.5, loss.y() + 0.5, loss.z() + 0.5))
+                .filter(position -> tape.sideAt(position) == impact.victim())
+                .toList();
+        path = new CameraPath(impact, leader, clock, crater, terrain, Config.SpecSpawn.toVector());
+        cut = !CameraPath.isWayClear(terrain, fromPosition, path.position(0));
     }
 
     private void announce(Player player) {
@@ -209,12 +222,12 @@ public class HighlightScene {
         speed = String.format(Locale.ROOT, "%.2f", clock.speed(playTicks));
 
         if (tapeTick >= impact.firstTick()) {
-            if (orbitTicks == 0) announceCasualties(audience);
-            orbitTicks++;
+            if (!impactReached) announceCasualties(audience);
+            impactReached = true;
         } else if (playTicks % HEARTBEAT_INTERVAL == 0) {
             audience.forEach(player -> player.playSound(player, Sound.ENTITY_WARDEN_HEARTBEAT, 1.0F, 1.0F));
         }
-        show.moveCamera(path.position(tapeTick, orbitTicks), path.target(tapeTick));
+        show.moveCamera(path.position(playTicks), path.target(playTicks));
 
         explodeShells(tapeTick, audience);
         destroyBlocks(show, tapeTick, audience);
@@ -279,7 +292,7 @@ public class HighlightScene {
         if (destroyedBlocks == 0) return;
         if (counter == null) {
             // Halfway to the camera, otherwise the hull would cover it
-            Vector position = blend(impact.center(), show.getCameraPosition(), 0.5).setY(impact.center().getY() + COUNTER_HEIGHT);
+            Vector position = CameraPath.blend(impact.center(), show.getCameraPosition(), 0.5).setY(impact.center().getY() + COUNTER_HEIGHT);
             counter = new RTextDisplay(show.getEntityServer(), position.toLocation(Config.world));
             counter.setBillboard(Display.Billboard.CENTER);
             counter.setTransform(scale(COUNTER_SCALE, new Vector3f()));

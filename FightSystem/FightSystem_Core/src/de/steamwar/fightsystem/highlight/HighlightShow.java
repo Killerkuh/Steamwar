@@ -26,7 +26,6 @@ import de.steamwar.fightsystem.FightSystem;
 import de.steamwar.fightsystem.fight.Fight;
 import de.steamwar.fightsystem.fight.FightPlayer;
 import de.steamwar.fightsystem.fight.FightTeam;
-import de.steamwar.fightsystem.utils.Region;
 import lombok.Getter;
 import net.md_5.bungee.api.ChatMessageType;
 import net.md_5.bungee.api.chat.ClickEvent;
@@ -142,14 +141,18 @@ public class HighlightShow implements Listener {
     }
 
     void moveCamera(Vector position, Vector target) {
-        Region region = Config.PlayerRegion;
-        cameraPosition = new Vector(
-                Math.clamp(position.getX(), region.getMinX() + 1.0, region.getMaxX() - 1.0),
-                Math.clamp(position.getY(), region.getMinY() + 2.0, region.getMaxY() - 1.0),
-                Math.clamp(position.getZ(), region.getMinZ() + 1.0, region.getMaxZ() - 1.0)
-        );
+        cameraPosition = position;
         cameraTarget = target;
         camera.look(cameraPosition, cameraTarget);
+    }
+
+    /**
+     * Jumps to the position instead of flying there.
+     */
+    void cutCamera(Vector position, Vector target) {
+        cameraPosition = position;
+        cameraTarget = target;
+        camera.cut(cameraPosition, cameraTarget);
     }
 
     private void tick() {

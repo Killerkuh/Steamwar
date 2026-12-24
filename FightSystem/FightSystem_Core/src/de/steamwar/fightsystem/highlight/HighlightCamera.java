@@ -46,10 +46,23 @@ public class HighlightCamera extends RBlockDisplay {
         setViewRange(HighlightShow.VIEW_RANGE);
     }
 
+    public void look(Vector position, Vector target) {
+        if (getInterpolationDuration() != INTERPOLATION_TICKS) setInterpolationDuration(INTERPOLATION_TICKS);
+        send(position, target);
+    }
+
+    /**
+     * Without interpolation, otherwise the clients would fly through everything in between.
+     */
+    public void cut(Vector position, Vector target) {
+        setInterpolationDuration(0);
+        send(position, target);
+    }
+
     /**
      * Does not use {@link #move(Location)}, as its rotation is too coarse for a smooth camera.
      */
-    public void look(Vector position, Vector target) {
+    private void send(Vector position, Vector target) {
         Location location = position.toLocation(null).setDirection(target.clone().subtract(position));
         x = position.getX();
         y = position.getY();
