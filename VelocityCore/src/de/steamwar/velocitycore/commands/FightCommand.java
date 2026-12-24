@@ -47,7 +47,7 @@ public class FightCommand extends SWCommand {
         super("fight", "f");
     }
 
-    private static void getModes(Chatter sender, String precommand, boolean historic) {
+    static void getModes(Chatter sender, String precommand, boolean historic) {
         Component start = Component.empty();
         for (GameModeConfig<String, String> mode : ArenaMode.getAllModes()) {
             if (!mode.isActive() || mode.Server.Historic != historic) continue;
@@ -81,18 +81,20 @@ public class FightCommand extends SWCommand {
         }
     }
 
-    private static void suggestMerging(PlayerChatter sender, GameModeConfig<String, String> mode, String map, FightCallback declineMerge) {
-        Arenaserver mergable = null;
+    static Arenaserver findMergable(GameModeConfig<String, String> mode) {
         synchronized (Subserver.getServerList()) {
             for (Subserver subserver : Subserver.getServerList()) {
                 if (subserver instanceof Arenaserver arenaserver &&
                         (mode.configFile.getName().replace(".yml", "").equals(arenaserver.getMode()) && arenaserver.isAllowMerge() && arenaserver.getRegisteredServer().getPlayersConnected().size() == 1)) {
-                    mergable = arenaserver;
-                    break;
+                    return arenaserver;
                 }
             }
         }
+        return null;
+    }
 
+    private static void suggestMerging(PlayerChatter sender, GameModeConfig<String, String> mode, String map, FightCallback declineMerge) {
+        Arenaserver mergable = findMergable(mode);
         if (mergable == null) {
             declineMerge.run(sender, mode, map);
             return;
@@ -103,14 +105,13 @@ public class FightCommand extends SWCommand {
             inventory.close();
             declineMerge.run(sender, mode, map);
         });
-        Arenaserver finalMergable = mergable;
-        SWItem item = new SWItem("YELLOW_DYE", new Message("FIGHT_MERGE_INFO", mode.GameName, finalMergable.getMap()));
-        item.addLore(new Message("FIGHT_MERGE_INFO_LORE_1", finalMergable.getRegisteredServer().getPlayersConnected().toArray(new Player[1])[0].getUsername()));
+        SWItem item = new SWItem("YELLOW_DYE", new Message("FIGHT_MERGE_INFO", mode.GameName, mergable.getMap()));
+        item.addLore(new Message("FIGHT_MERGE_INFO_LORE_1", mergable.getRegisteredServer().getPlayersConnected().toArray(new Player[1])[0].getUsername()));
         inventory.addItem(4, item, click -> {
         });
         inventory.addItem(8, new SWItem("LIME_DYE", new Message("FIGHT_MERGE_ACCEPT")), click -> {
-            if (Subserver.getServerList().contains(finalMergable)) {
-                finalMergable.sendPlayer(sender.getPlayer());
+            if (Subserver.getServerList().contains(mergable)) {
+                mergable.sendPlayer(sender.getPlayer());
             } else {
                 sender.system("FIGHT_MERGE_OFFLINE");
                 declineMerge.run(sender, mode, map);

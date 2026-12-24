@@ -110,6 +110,8 @@ public class ConnectionListener extends BasicListener {
             }
         }
 
+        QueueCommand.sendSearches(chatter);
+
         for (CheckedSchematic checkedSchematic : CheckedSchematic.getUnseen(user)) {
             SchematicType type = SchematicType.fromDB(checkedSchematic.getNodeType());
             if (type == null) continue;
@@ -153,7 +155,10 @@ public class ConnectionListener extends BasicListener {
     public void onServerConnected(ServerPostConnectEvent event) {
         if (event.getPreviousServer() == null) return;
 
-        event.getPlayer().getCurrentServer().ifPresent(connection -> LobbyManager.restoreLocation(event.getPlayer(), connection.getServer()));
+        event.getPlayer().getCurrentServer().ifPresent(connection -> {
+            LobbyManager.restoreLocation(event.getPlayer(), connection.getServer());
+            if (Subserver.isArena(Subserver.getSubserver(connection.getServerInfo()))) QueueCommand.stopSearching(event.getPlayer());
+        });
     }
 
     @Subscribe
@@ -172,6 +177,7 @@ public class ConnectionListener extends BasicListener {
     @Subscribe
     public void onDisconnect(DisconnectEvent e) {
         ChallengeCommand.remove(e.getPlayer());
+        QueueCommand.remove(e.getPlayer());
         MsgCommand.remove(e.getPlayer());
         ModUtils.getPlayerModMap().remove(e.getPlayer().getUniqueId());
         ModCommand.playerFilterType.remove(e.getPlayer().getUniqueId());

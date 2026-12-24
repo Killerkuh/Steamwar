@@ -42,6 +42,7 @@ public class HelpCommand extends SWCommand {
                 "HELP_BAUSERVER", "/help build",
                 "HELP_FIGHT", "/fight",
                 "HELP_CHALLENGE", "/challenge",
+                "HELP_QUEUE", "/queue",
                 "HELP_HISTORIC", "/historic",
                 "HELP_TEAM", "/team",
                 "HELP_JOIN", "/join",
