@@ -27,7 +27,6 @@ import de.steamwar.sql.NodeData
 import de.steamwar.sql.NodeData.SchematicFormat
 import de.steamwar.sql.NodeDownload
 import de.steamwar.sql.SchematicNode
-import de.steamwar.sql.SchematicType
 import de.steamwar.sql.WEBSITE_SERVER_NAME
 import dev.dewy.nbt.Nbt
 import dev.dewy.nbt.tags.collection.CompoundTag
@@ -131,19 +130,6 @@ fun Route.configureSchematic() {
 
             val user = call.principal<SWAuthPrincipal>()!!.user
 
-            var node = SchematicNode.getSchematicNode(user.getId(), schemName, null as Int?)
-            if (node == null) {
-                node = SchematicNode.createSchematic(user.getId(), schemName, null)
-            } else if (!node.isDir() && node.isLocked()) {
-                call.respond(
-                    HttpStatusCode.Conflict, ResponseError(
-                        error = "SCHEMATIC_LOCKED"
-                    )
-                )
-                return@post
-            }
-            node.schemtype = SchematicType.Normal
-
             try {
                 val content = Base64.getDecoder().decode(file.content)
 
@@ -175,9 +161,19 @@ fun Route.configureSchematic() {
                     }
                 }
 
-                NodeData.saveFromStream(node, content.inputStream(), version)
+                val node = SchematicNode.getSchematicNode(user.getId(), schemName, null as Int?)
+                    ?: SchematicNode.createSchematic(user.getId(), schemName, null)
+                if (!node.overwriteVersion(content.inputStream(), version)) {
+                    call.respond(
+                        HttpStatusCode.Conflict, ResponseError(
+                            error = "SCHEMATIC_LOCKED"
+                        )
+                    )
+                    return@post
+                }
 
-                call.respond(ResponseSchematic(node))
+                // The type may have changed
+                call.respond(ResponseSchematic(SchematicNode.getSchematicNode(node.getId())!!))
             } catch (e: Exception) {
                 if (e is CancellationException) {
                     ensureActive()

@@ -63,6 +63,8 @@ public class ClipboardListener implements Listener {
         if (schematic == null) {
             schematic = SchematicNode.createSchematic(SteamwarUser.get(e.getPlayer().getUniqueId()).getId(), CLIPBOARD_SCHEMNAME, null);
             newSchem = true;
+        } else if (!schematic.getSchemtype().writeable()) {
+            return;
         }
 
         try {

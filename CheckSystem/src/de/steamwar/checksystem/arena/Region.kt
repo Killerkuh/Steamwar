@@ -19,6 +19,7 @@
 
 package de.steamwar.checksystem.arena
 
+import de.steamwar.detection.Box
 import org.bukkit.Location
 import org.bukkit.block.Block
 
@@ -37,6 +38,8 @@ data class Region(val minX: Int, val minY: Int, val minZ: Int, val maxX: Int, va
     operator fun contains(block: Block) = contains(block.x, block.y, block.z)
 
     operator fun contains(location: Location) = contains(location.blockX, location.blockY, location.blockZ)
+
+    fun toBox() = Box(minX, minY, minZ, maxX, maxY, maxZ)
 
     fun expand(blocks: Int) = Region(minX - blocks, minY - blocks, minZ - blocks, maxX + blocks, maxY + blocks, maxZ + blocks)
 

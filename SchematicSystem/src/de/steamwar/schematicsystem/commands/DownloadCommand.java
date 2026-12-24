@@ -45,7 +45,10 @@ public class DownloadCommand extends SWCommand {
         }
 
         try {
-            SchematicData.saveFromPlayer(player, copyNode);
+            if (!SchematicData.saveFromPlayer(player, copyNode)) {
+                SchematicSystem.MESSAGE.send("DOWNLOAD_ERROR", player);
+                return;
+            }
         } catch (IOException e) {
             SchematicSystem.MESSAGE.send("DOWNLOAD_ERROR", player);
             if (newSchem) {

@@ -23,6 +23,7 @@ import com.sk89q.worldedit.extent.clipboard.Clipboard;
 import de.steamwar.inventory.SWInventory;
 import de.steamwar.network.NetworkSender;
 import de.steamwar.network.packets.client.PrepareSchemPacket;
+import de.steamwar.network.packets.client.SelfCheckPacket;
 import de.steamwar.providers.BauServerInfo;
 import de.steamwar.schematicsystem.SchematicSystem;
 import de.steamwar.schematicsystem.autocheck.AutoChecker;
@@ -468,6 +469,7 @@ public class SchematicCommandUtils {
                 return;
             }
 
+            int version = NodeData.getRevisions(node);
             if (!autoCheckSchem(player, node, checkSchemType)) return;
 
             if (extend == null) {
@@ -476,8 +478,7 @@ public class SchematicCommandUtils {
                 NetworkSender.send(new PrepareSchemPacket(SteamwarUser.get(player.getUniqueId()).getId(), node.getId(), type.toDB()));
                 SchematicSystem.MESSAGE.send("UTIL_TYPE_EXTEND", player);
             } else {
-                node.setSchemtype(type.checkType());
-                SchematicSystem.MESSAGE.send(type.getManualCheck() ? "UTIL_SUBMIT_DIRECT_DONE" : "UTIL_SUBMIT_DIRECT_PLAYABLE", player);
+                submitDirectly(player, node, type, version);
             }
         }
     }
@@ -491,6 +492,24 @@ public class SchematicCommandUtils {
 
         SchematicSystem.MESSAGE.send("UTIL_LOCKED", player);
         return true;
+    }
+
+    /**
+     * @param version the revision that passed the automatic checks
+     */
+    private static void submitDirectly(Player player, SchematicNode node, SchematicType type, int version) {
+        SteamwarUser user = getUser(player);
+        if (mayCheckThemselves(user, type)) {
+            NetworkSender.send(new SelfCheckPacket(user.getId(), node.getId(), type.toDB(), version));
+            return;
+        }
+
+        node.setSchemtype(type.checkType());
+        SchematicSystem.MESSAGE.send(type.getManualCheck() ? "UTIL_SUBMIT_DIRECT_DONE" : "UTIL_SUBMIT_DIRECT_PLAYABLE", player);
+    }
+
+    private static boolean mayCheckThemselves(SteamwarUser user, SchematicType type) {
+        return type.getManualCheck() && SchematicSystem.getGameModeConfig(type).SelfCheck.Enabled && !SchemCheckEscalation.isActive(user);
     }
 
     private static boolean autoCheckSchem(Player player, SchematicNode node, GameModeConfig<Material, String> checkSchemType) {
@@ -524,10 +543,10 @@ public class SchematicCommandUtils {
             if (isLocked(player, node)) return;
 
             GameModeConfig<Material, String> checkSchemType = SchematicSystem.getGameModeConfig(type);
+            int version = NodeData.getRevisions(node);
             if (!autoCheckSchem(player, node, checkSchemType)) return;
 
-            node.setSchemtype(type.checkType());
-            SchematicSystem.MESSAGE.send(type.getManualCheck() ? "UTIL_SUBMIT_DIRECT_DONE" : "UTIL_SUBMIT_DIRECT_PLAYABLE", player);
+            submitDirectly(player, node, type, version);
             player.closeInventory();
         });
         inv.setItem(8, Material.LIME_DYE, (byte) 10, SchematicSystem.MESSAGE.parse("UTIL_SUBMIT_EXTEND", player), click -> {

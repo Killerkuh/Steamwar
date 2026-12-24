@@ -35,6 +35,7 @@ tasks.shadowJar {
     // KotlinCore provides the Kotlin standard library on the server
     dependencies {
         include(project(":HiderCore"))
+        include(project(":SchematicDetection"))
     }
 }
 
@@ -42,6 +43,9 @@ dependencies {
     compileOnly(project(":SpigotCore", "default"))
     compileOnly(project(":KotlinCore", "default"))
     implementation(project(":HiderCore"))
+    implementation(project(":SchematicDetection")) {
+        isTransitive = false
+    }
 
     compileOnly(libs.paperapi)
     compileOnly(libs.nms)

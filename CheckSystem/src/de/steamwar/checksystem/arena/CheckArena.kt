@@ -71,8 +71,8 @@ class CheckArena(val world: World, private val gameMode: GameModeConfig<Material
         val redCorner = blueCorner.clone().add(blueToRed)
 
         val blueFacesRed = if (blueToRed.blockZ != 0) blueToRed.blockZ > 0 else blueToRed.blockX > 0
-        blue = ArenaSide(this, gameMode, schematicRegion(blueCorner), gameMode.Blue.Prefix, blueToRed, !blueFacesRed)
-        red = ArenaSide(this, gameMode, schematicRegion(redCorner), gameMode.Red.Prefix, blueToRed, blueFacesRed)
+        blue = ArenaSide(this, gameMode, schematicRegion(blueCorner), gameMode.Blue.Prefix, blueToRed, true, !blueFacesRed)
+        red = ArenaSide(this, gameMode, schematicRegion(redCorner), gameMode.Red.Prefix, blueToRed, false, blueFacesRed)
 
         region = Region(
             min(blue.region.minX, red.region.minX) - border.x,

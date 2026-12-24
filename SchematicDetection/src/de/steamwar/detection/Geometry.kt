@@ -60,6 +60,12 @@ internal fun Collection<BlockPosition>.groupConnected(connected: (BlockPosition,
 /** Cuboid of blocks, the minimum is inclusive and the maximum exclusive like in the `Region` of the FightSystem. */
 data class Box(val minX: Int, val minY: Int, val minZ: Int, val maxX: Int, val maxY: Int, val maxZ: Int) {
 
+    /** The corner with the lowest coordinates. */
+    val first get() = BlockPosition(minX, minY, minZ)
+
+    /** The corner with the highest coordinates, still part of the box. */
+    val last get() = BlockPosition(maxX - 1, maxY - 1, maxZ - 1)
+
     operator fun contains(position: BlockPosition) =
         position.x in minX until maxX && position.y in minY until maxY && position.z in minZ until maxZ
 
@@ -86,6 +92,23 @@ data class Box(val minX: Int, val minY: Int, val minZ: Int, val maxX: Int, val m
         Direction.SOUTH -> maxZ - 1 - position.z
         Direction.WEST -> position.x - minX
         Direction.EAST -> maxX - 1 - position.x
+    }
+
+    companion object {
+
+        /** The smallest box with both positions, which can be any opposite corners. */
+        @JvmStatic
+        fun between(a: BlockPosition, b: BlockPosition) = Box(
+            minOf(a.x, b.x), minOf(a.y, b.y), minOf(a.z, b.z),
+            maxOf(a.x, b.x) + 1, maxOf(a.y, b.y) + 1, maxOf(a.z, b.z) + 1
+        )
+
+        /** The smallest box with all positions, there has to be at least one. */
+        @JvmStatic
+        fun around(positions: Collection<BlockPosition>) = between(
+            BlockPosition(positions.minOf { it.x }, positions.minOf { it.y }, positions.minOf { it.z }),
+            BlockPosition(positions.maxOf { it.x }, positions.maxOf { it.y }, positions.maxOf { it.z })
+        )
     }
 }
 
@@ -129,4 +152,8 @@ data class SchematicFrame(val bounds: Box, val rotated: Boolean, val toEnemy: Di
     } else {
         BlockPosition(relative.x + bounds.minX, relative.y + bounds.minY, relative.z + bounds.minZ)
     }
+
+    fun toRelative(world: Box) = Box.between(toRelative(world.first), toRelative(world.last))
+
+    fun toWorld(relative: Box) = Box.between(toWorld(relative.first), toWorld(relative.last))
 }
