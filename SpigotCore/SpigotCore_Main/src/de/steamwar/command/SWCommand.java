@@ -114,7 +114,7 @@ public class SWCommand extends AbstractSWCommand<CommandSender> {
             return;
         }
         try {
-            message.sendPrefixless("COMMAND_HELP_HEAD", p, command.getName().substring(0, 1).toUpperCase() + command.getName().substring(1));
+            Core.MESSAGE.sendPrefixless("COMMAND_HELP_HEAD", p, command.getName().substring(0, 1).toUpperCase() + command.getName().substring(1));
             defaultHelpMessages.forEach(s -> message.sendPrefixless(s, p));
         } catch (Exception e) {
             Bukkit.getLogger().log(Level.WARNING, "Failed to send help message", e);
