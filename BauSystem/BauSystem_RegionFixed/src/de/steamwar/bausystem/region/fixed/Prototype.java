@@ -211,7 +211,13 @@ public class Prototype {
     }
 
     public static void generateRegion(String name, YAPIONObject regionConfig) {
-        Prototype prototype = PROTOTYPE_MAP.get(regionConfig.getPlainValue("prototype"));
+        WorldData.RegionEntry regionData = WorldData.STORE.get().getRegions().computeIfAbsent(name, k -> new WorldData.RegionEntry());
+        Prototype prototype;
+        if (regionData.getPrototype() != null) {
+            prototype = PROTOTYPE_MAP.get(regionData.getPrototype());
+        } else {
+            prototype = PROTOTYPE_MAP.get(regionConfig.getPlainValue("prototype"));
+        }
         FixedRegionSystem.addRegion(new FixedRegion(name, prototype, regionConfig));
     }
 }

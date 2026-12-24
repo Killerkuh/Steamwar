@@ -29,7 +29,6 @@ import lombok.NonNull;
 import lombok.Setter;
 import org.bukkit.Location;
 import org.bukkit.Material;
-import yapion.hierarchy.types.YAPIONObject;
 
 import javax.annotation.Nullable;
 import java.io.File;
@@ -137,11 +136,11 @@ public final class FixedGlobalRegion implements Region {
 
     @Override
     public void save() {
-        FixedRegionDataUtils.saveRegionData("global", FLAG_STORAGE);
+        FixedRegionDataUtils.saveRegionData(WorldData.STORE.get().getGlobalRegion(), FLAG_STORAGE);
     }
 
     @Override
     public void load(RegionData regionData) {
-        FixedRegionDataUtils.loadRegionData("global", FLAG_STORAGE);
+        FixedRegionDataUtils.loadRegionData(WorldData.STORE.get().getGlobalRegion(), regionData);
     }
 }

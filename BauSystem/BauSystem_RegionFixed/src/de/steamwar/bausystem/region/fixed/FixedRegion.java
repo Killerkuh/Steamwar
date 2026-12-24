@@ -366,11 +366,11 @@ public class FixedRegion implements Region {
 
     @Override
     public void save() {
-        FixedRegionDataUtils.saveRegionData(name, flagStorage);
+        FixedRegionDataUtils.saveRegionData(WorldData.STORE.get().getRegions().computeIfAbsent(name, k -> new WorldData.RegionEntry()), flagStorage);
     }
 
     @Override
     public void load(RegionData regionData) {
-        FixedRegionDataUtils.loadRegionData(name, flagStorage);
+        FixedRegionDataUtils.loadRegionData(WorldData.STORE.get().getRegions().get(name), regionData);
     }
 }

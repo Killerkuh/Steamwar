@@ -71,7 +71,6 @@ public class BauSystem extends JavaPlugin {
     private static BauSystem instance;
 
     private SpigotLinker linker;
-    private boolean regionsLoaded = false;
     private final StderrLogger stderrLogger = new StderrLogger();
     private PrintStream originalStderr;
     private PrintStream stderr;
@@ -87,7 +86,6 @@ public class BauSystem extends JavaPlugin {
         SWUtils.setBausystem(instance);
 
         RegionSystem.INSTANCE.load();
-        regionsLoaded = true;
 
         SWCommandUtils.addValidator(Player.class, validator(Permission.BUILD));
         SWCommandUtils.addValidator(CommandSender.class, validator(Permission.BUILD));
@@ -151,9 +149,24 @@ public class BauSystem extends JavaPlugin {
 
     @Override
     public void onDisable() {
-        linker.unlink();
-        WorldData.write();
-        Config.getInstance().saveAll();
+        // onEnable may have failed part way, so a failing step must not skip the ones after it.
+        if (linker != null) {
+            runDisableStep("unlink", () -> linker.unlink());
+        }
+        runDisableStep("save the configs", () -> ConfigStore.saveAll());
+        // Later writes must not load classes from the closed plugin class loader
+        if (System.err == stderr) {
+            System.setErr(originalStderr);
+        }
+        stderrLogger.logFinished(true);
+    }
+
+    private void runDisableStep(String step, Runnable runnable) {
+        try {
+            runnable.run();
+        } catch (Exception | LinkageError e) {
+            getLogger().log(Level.SEVERE, "Could not " + step + " while disabling", e);
+        }
     }
 
     private <T extends CommandSender> AbstractValidator<T, ?> validator(Permission permission) {

@@ -23,7 +23,6 @@ import de.steamwar.bausystem.region.RegionData;
 import de.steamwar.bausystem.region.RegionDataStore;
 import de.steamwar.bausystem.region.RegionFlagPolicy;
 import de.steamwar.bausystem.region.flags.Flag;
-import de.steamwar.bausystem.worlddata.WorldData;
 import lombok.NonNull;
 
 public class FixedRegionData extends RegionData {

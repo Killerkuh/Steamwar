@@ -22,43 +22,42 @@ package de.steamwar.bausystem.region.fixed;
 import de.steamwar.bausystem.region.RegionData;
 import de.steamwar.bausystem.region.flags.Flag;
 import de.steamwar.bausystem.worlddata.WorldData;
+import de.steamwar.sql.SchematicNode;
 import lombok.NonNull;
 import lombok.experimental.UtilityClass;
-import yapion.hierarchy.types.YAPIONObject;
 
 @UtilityClass
 public class FixedRegionDataUtils {
 
-    public void saveRegionData(@NonNull String identifier, @NonNull RegionData regionData) {
-        YAPIONObject yapionObject = new YAPIONObject();
-        YAPIONObject flagData = yapionObject.getOrSetDefault("flagStorage", new YAPIONObject());
+    private static final String TESTBLOCK_SCHEMATIC = "testblockSchematic";
+
+    public void saveRegionData(@NonNull WorldData.RegionEntry entry, @NonNull RegionData regionData) {
+        entry.getFlags().clear();
         regionData.getBackedMap().forEach((flag, value) -> {
-            flagData.put(flag.name(), value.name());
+            if (value == null || !regionData.has((Flag) flag).isWritable()) return;
+            entry.getFlags().put(flag.name(), value.name());
         });
-        regionData.getBackedProperties().forEach(property -> {
-            yapionObject.put(property.field, property.writer.apply(property.get()));
-        });
-        WorldData.getRegionsData().put(identifier, yapionObject);
-        WorldData.write();
+        SchematicNode testblock = regionData.getTestblockSchematic();
+        entry.setTestblockSchematic(testblock == null ? null : testblock.getId());
+        WorldData.STORE.save();
     }
 
-    public void loadRegionData(@NonNull String identifier, @NonNull RegionData regionData) {
-        YAPIONObject values = WorldData.getRegionsData().getObject(identifier);
-        if (values == null) return;
-        YAPIONObject flagData = values.getObjectOrDefault("flagStorage", new YAPIONObject());
+    /**
+     * Called by the constructor of {@link RegionData}, so the region does not reference the regionData yet.
+     */
+    public void loadRegionData(@NonNull WorldData.RegionEntry entry, @NonNull RegionData regionData) {
         for (final Flag flag : Flag.getFlags()) {
             if (!regionData.has(flag).isWritable()) continue;
-
             try {
-                String s = flagData.getPlainValue(flag.name());
-                regionData.getBackedMap().put(flag, flag.valueOfValue(s));
+                regionData.getBackedMap().put(flag, flag.valueOfValue(entry.getFlags().get(flag.name())));
             } catch (Exception e) {
                 regionData.getBackedMap().put(flag, (Flag.Value<?>) flag.getDefaultValue());
             }
         }
+        Integer testblock = entry.getTestblockSchematic();
         regionData.getBackedProperties().forEach(property -> {
-            Object object = values.getPlainValue(property.field);
-            property.set(property.loader.apply(object));
+            if (!property.field.equals(TESTBLOCK_SCHEMATIC)) return;
+            property.set(testblock == null ? null : property.loader.apply(testblock));
         });
     }
 }

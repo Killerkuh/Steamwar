@@ -40,7 +40,7 @@ public class TestblockCopyCommand extends SWCommand {
             return;
         }
 
-        RegionCommand.copyToClipboard(p, testblockArea.getMinPoint(extension), testblockArea.getMaxPoint(extension), testblockArea.getCopyPoint());
+        RegionCommand.copyToClipboard(p, testblockArea.getMinPoint(extension), testblockArea.getMaxPoint(extension), testblockArea.getCopyPoint(false));
         BauSystem.MESSAGE.send("REGION_REGION_COPY_DONE", p);
     }
 }
