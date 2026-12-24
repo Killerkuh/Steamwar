@@ -56,8 +56,11 @@ public class SchematicData {
         WorldEditWrapper.impl.setPlayerClipboard(player, WorldEditWrapper.impl.getClipboard(data));
     }
 
-    public static void saveFromPlayer(Player player, SchematicNode node) throws IOException, NoClipboardException {
-        NodeData.saveFromStream(node, WorldEditWrapper.impl.getPlayerClipboard(player), WorldEditWrapper.impl.getNativeFormat());
+    /**
+     * @return {@code false} if nothing was saved, because the schematic is not writeable anymore
+     */
+    public static boolean saveFromPlayer(Player player, SchematicNode node) throws IOException, NoClipboardException {
+        return node.saveVersion(WorldEditWrapper.impl.getPlayerClipboard(player), WorldEditWrapper.impl.getNativeFormat());
     }
 
     @Deprecated

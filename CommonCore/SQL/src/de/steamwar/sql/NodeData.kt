@@ -31,6 +31,7 @@ import org.jetbrains.exposed.v1.dao.CompositeEntityClass
 import org.jetbrains.exposed.v1.javatime.CurrentTimestamp
 import org.jetbrains.exposed.v1.javatime.timestamp
 import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.select
 import java.io.InputStream
 import java.util.zip.GZIPInputStream
 
@@ -78,6 +79,16 @@ class NodeData(id: EntityID<CompositeID>) : CompositeEntity(id) {
                 count(NodeDataTable.nodeId eq node.nodeId).toInt()
             }
 
+        /**
+         * Also counts versions that were saved after the start of the transaction, unlike [getRevisions]. No version can be
+         * saved until the end of the transaction.
+         */
+        internal fun getRevisionsForUpdate(node: SchematicNode) =
+            NodeDataTable.select(NodeDataTable.createdAt).where { NodeDataTable.nodeId eq node.nodeId }.forUpdate().toList().size
+
+        /**
+         * Saves without looking at the type, use [SchematicNode.saveVersion] for everything a player can start.
+         */
         @JvmStatic
         fun saveFromStream(node: SchematicNode, blob: InputStream, format: SchematicFormat) =
             useDb {

@@ -77,15 +77,6 @@ public class DiscordSchemUpload extends ListenerAdapter {
                 continue;
             }
 
-            SchematicNode node = SchematicNode.getSchematicNode(user.getId(), name, (Integer) null);
-            if (node == null) {
-                node = SchematicNode.createSchematic(user.getId(), name, null);
-            } else if (!node.isDir() && node.isLocked()) {
-                sender.system("DC_SCHEMUPLOAD_LOCKED", name);
-                continue;
-            }
-            node.setSchemtype(SchematicType.Normal);
-
             try (InputStream in = attachment.getProxy().download().get()) {
                 byte[] bytes = in.readAllBytes();
                 CompoundTag tags = NBT.fromStream(new DataInputStream(new GZIPInputStream(new ByteArrayInputStream(bytes))));
@@ -98,8 +89,11 @@ public class DiscordSchemUpload extends ListenerAdapter {
                     version = NodeData.SchematicFormat.MCEDIT;
                 }
 
-                NodeData.saveFromStream(node, new ByteArrayInputStream(bytes), version);
-                sender.system("DC_SCHEMUPLOAD_SUCCESS", name);
+                SchematicNode node = SchematicNode.getSchematicNode(user.getId(), name, (Integer) null);
+                if (node == null) node = SchematicNode.createSchematic(user.getId(), name, null);
+
+                boolean saved = node.overwriteVersion(new ByteArrayInputStream(bytes), version);
+                sender.system(saved ? "DC_SCHEMUPLOAD_SUCCESS" : "DC_SCHEMUPLOAD_LOCKED", name);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             } catch (ExecutionException | IOException | OutOfMemoryError e) {

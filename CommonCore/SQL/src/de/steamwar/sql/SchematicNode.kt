@@ -31,6 +31,7 @@ import org.jetbrains.exposed.v1.javatime.timestamp
 import org.jetbrains.exposed.v1.jdbc.insertAndGetId
 import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.update
+import java.io.InputStream
 import java.sql.Timestamp
 import java.util.*
 import java.util.function.Consumer
@@ -564,11 +565,8 @@ class SchematicNode(id: EntityID<Int>) : IntEntity(id) {
     fun setSchemtypeIfUnchanged(checkedType: SchematicType, checkedVersion: Int, type: SchematicType, approvalState: ApprovalState): Boolean =
         checkDir {
             useDb {
-                val current = SchematicNodeTable.select(SchematicNodeTable.type, SchematicNodeTable.approvalState)
-                    .where { SchematicNodeTable.id eq nodeId }.forUpdate().singleOrNull()
-                if (current == null || current[SchematicNodeTable.type] != checkedType.toDB() ||
-                    current[SchematicNodeTable.approvalState] !in UNLOCKED_STATES || NodeData.getRevisions(this@SchematicNode) != checkedVersion
-                ) return@useDb false
+                val currentType = lockUnlessQueued()
+                if (currentType?.toDB() != checkedType.toDB() || NodeData.getRevisionsForUpdate(this@SchematicNode) != checkedVersion) return@useDb false
 
                 SchematicNodeTable.update({ SchematicNodeTable.id eq nodeId }) {
                     it[this.type] = type.toDB()
@@ -577,6 +575,56 @@ class SchematicNode(id: EntityID<Int>) : IntEntity(id) {
                 true
             }
         }
+
+    /**
+     * Saves a new version if the schematic is still writeable. The test and the save happen in one step, so a schematic
+     * that is submitted or approved at the same time never gets a version nobody checked.
+     *
+     * @return `false` if nothing was saved
+     */
+    fun saveVersion(data: InputStream, format: NodeData.SchematicFormat): Boolean =
+        saveVersion(data, format) { it.writeable() }
+
+    /**
+     * Like [saveVersion], but a schematic of any type is overwritten and goes back to [SchematicType.Normal]. Type and
+     * [approvalState] of this instance are not updated.
+     *
+     * @return `false` if nothing was saved, because the schematic is locked or was deleted
+     */
+    fun overwriteVersion(data: InputStream, format: NodeData.SchematicFormat): Boolean =
+        saveVersion(data, format) {
+            SchematicNodeTable.update({ SchematicNodeTable.id eq nodeId }) {
+                it[type] = SchematicType.Normal.toDB()
+                it[approvalState] = ApprovalState.NONE
+            }
+            true
+        }
+
+    private fun saveVersion(data: InputStream, format: NodeData.SchematicFormat, mayOverwrite: (SchematicType) -> Boolean): Boolean =
+        checkDir {
+            // Reading can take long, do not lock the schematic meanwhile
+            val bytes = data.readBytes()
+            useDb {
+                val currentType = lockUnlessQueued()
+                if (currentType == null || !mayOverwrite(currentType)) return@useDb false
+
+                NodeData.saveFromStream(this@SchematicNode, bytes.inputStream(), format)
+                true
+            }
+        }
+
+    /**
+     * Locks the row of this schematic until the end of the transaction.
+     *
+     * @return the current type, `null` if the schematic was deleted or [isLocked]
+     */
+    private fun lockUnlessQueued(): SchematicType? {
+        val current = SchematicNodeTable.select(SchematicNodeTable.type, SchematicNodeTable.approvalState)
+            .where { SchematicNodeTable.id eq nodeId }.forUpdate().singleOrNull()
+        if (current == null || current[SchematicNodeTable.approvalState] !in UNLOCKED_STATES) return null
+
+        return SchematicType.fromDB(current[SchematicNodeTable.type]!!) ?: SchematicType.Normal
+    }
 
     fun getFileEnding(): String =
         checkDir { NodeData.getLatest(this)!!.nodeFormat.fileEnding }

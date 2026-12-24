@@ -97,7 +97,10 @@ public class SavePart extends SWCommand {
         }
 
         try {
-            SchematicData.saveFromPlayer(player, node);
+            if (!SchematicData.saveFromPlayer(player, node)) {
+                SchematicSystem.MESSAGE.send("COMMAND_SAVE_NO_OVERWRITE", player);
+                return;
+            }
         } catch (NoClipboardException e) {
             SchematicSystem.MESSAGE.send("COMMAND_SAVE_CLIPBOARD_EMPTY", player);
             if (newSchem) node.delete();
