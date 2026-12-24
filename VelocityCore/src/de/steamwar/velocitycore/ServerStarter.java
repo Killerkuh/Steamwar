@@ -159,6 +159,24 @@ public class ServerStarter {
         return this;
     }
 
+    /**
+     * @return if schematics of the mode can be checked by their owner, that is only possible in the CheckSystem
+     */
+    public static boolean supportsSelfCheck(GameModeConfig<String, String> mode) {
+        return CHECK_SYSTEM_VERSIONS.contains(ServerVersion.from(mode));
+    }
+
+    /**
+     * Starts a check server on which the owner checks the schematic alone, it replaces the build server of the owner.
+     *
+     * @param schemVersion the revision to check, the check server refuses all others
+     */
+    public ServerStarter selfCheck(GameModeConfig<String, String> mode, String map, Player owner, int schemID, int schemVersion) {
+        check(mode, map, owner, schemID);
+        arguments.put("selfCheckVersion", String.valueOf(schemVersion));
+        return this;
+    }
+
     public ServerStarter prepare(int schemID) {
         arguments.put("prepareSchemID", String.valueOf(schemID));
         return this;

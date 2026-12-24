@@ -21,6 +21,8 @@ package de.steamwar.checksystem
 
 import de.steamwar.checksystem.command.*
 import de.steamwar.checksystem.listener.*
+import de.steamwar.checksystem.selfcheck.*
+import de.steamwar.command.SWCommand
 import de.steamwar.core.WorldIdentifier
 import de.steamwar.core.worldedit.SteamEdit
 import de.steamwar.message.Message
@@ -28,12 +30,15 @@ import de.steamwar.sql.GameModeConfig
 import de.steamwar.sql.SchematicNode
 import org.bukkit.GameRule
 import org.bukkit.Material
+import org.bukkit.event.Listener
 import org.bukkit.plugin.java.JavaPlugin
 import java.io.File
 
 /**
  * Runs a check server: pastes the schematic of `-DcheckSchemID` into an arena of the game mode `-Dconfig`, so that it
  * can be checked. The questions and the result of a check stay in the CheckCommand of the VelocityCore.
+ *
+ * With `-DselfCheckVersion` the owner checks this revision alone, see [SelfCheck].
  */
 class CheckSystem : JavaPlugin() {
 
@@ -62,41 +67,46 @@ class CheckSystem : JavaPlugin() {
         System.getProperty("arenaMap")?.let { WorldIdentifier.setArena(it) }
         SteamEdit.init()
 
-        session = CheckSession(schematic, gameMode)
+        val selfCheckVersion = Integer.getInteger("selfCheckVersion")
+        session = CheckSession(schematic, gameMode, selfCheckVersion ?: -1)
         session.arena.world.setGameRule(GameRule.REDUCED_DEBUG_INFO, false)
         session.arena.world.setGameRule(GameRule.LOCATOR_BAR, false)
 
-        registerListeners()
-        registerCommands()
-        server.scheduler.runTask(this, Runnable { session.pasteSchematics() })
-    }
-
-    private fun registerListeners() {
-        listOf(
-            CheckAccess(session),
-            CopyProtection(),
+        registerListeners(
             ServerLifecycle(session.gameMode),
             ArenaProtection(session),
             ExplosionListener(session),
-        ).forEach { server.pluginManager.registerEvents(it, this) }
+        )
+        registerCommands(HiderHighlightCommand(session), TechAreaCommand(session))
+        if (selfCheckVersion == null) enableCheck() else enableSelfCheck(selfCheckVersion)
 
         if (!session.gameMode.Arena.Leaveable) {
-            server.pluginManager.registerEvents(ArenaBorder(session.arena), this)
+            registerListeners(ArenaBorder(session.arena))
         }
     }
 
-    private fun registerCommands() {
-        listOf(
+    private fun enableCheck() {
+        registerListeners(CheckAccess(session), CopyProtection())
+        registerCommands(
             GamemodeCommand(),
-            HiderHighlightCommand(session),
             ResetArenaCommand(session),
             ResetTargetCommand(session),
             StateCommand(session),
-            TechAreaCommand(session),
             TntCommand(session),
-        ).forEach {
-            it.setMessage(message)
-            it.register()
-        }
+        )
+        server.scheduler.runTask(this, Runnable { session.pasteSchematics() })
+    }
+
+    private fun enableSelfCheck(version: Int) {
+        val selfCheck = SelfCheck(session, version)
+        registerListeners(SelfCheckAccess(session, selfCheck), SelfCheckProtection(session, selfCheck))
+        registerCommands(SelfCheckCommand(selfCheck))
+    }
+
+    private fun registerListeners(vararg listeners: Listener) = listeners.forEach { server.pluginManager.registerEvents(it, this) }
+
+    private fun registerCommands(vararg commands: SWCommand) = commands.forEach {
+        it.setMessage(message)
+        it.register()
     }
 }

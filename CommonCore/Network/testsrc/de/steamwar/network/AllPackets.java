@@ -24,6 +24,7 @@ import de.steamwar.network.packets.client.ExecuteCommandPacket;
 import de.steamwar.network.packets.client.ImALobbyPacket;
 import de.steamwar.network.packets.client.InventoryCallbackPacket;
 import de.steamwar.network.packets.client.PrepareSchemPacket;
+import de.steamwar.network.packets.client.SelfCheckPacket;
 import de.steamwar.network.packets.client.WithdrawSchemPacket;
 import de.steamwar.network.packets.common.FightEndsPacket;
 import de.steamwar.network.packets.common.FightInfoPacket;
@@ -44,6 +45,7 @@ public class AllPackets {
             ImALobbyPacket.class,
             InventoryCallbackPacket.class,
             PrepareSchemPacket.class,
+            SelfCheckPacket.class,
             WithdrawSchemPacket.class,
             FightEndsPacket.class,
             FightInfoPacket.class,

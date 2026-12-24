@@ -23,11 +23,16 @@ import com.sk89q.worldedit.WorldEdit
 import com.sk89q.worldedit.bukkit.BukkitWorld
 import com.sk89q.worldedit.extent.clipboard.Clipboard
 import com.sk89q.worldedit.function.operation.Operations
+import com.sk89q.worldedit.math.BlockVector3
 import com.sk89q.worldedit.math.Vector3
 import com.sk89q.worldedit.math.transform.AffineTransform
 import com.sk89q.worldedit.session.ClipboardHolder
 import com.sk89q.worldedit.world.block.BlockTypes
 import de.steamwar.checksystem.CheckSystem
+import de.steamwar.detection.BlockPosition
+import de.steamwar.detection.Box
+import de.steamwar.detection.Direction
+import de.steamwar.detection.SchematicFrame
 import de.steamwar.sql.GameModeConfig
 import de.steamwar.sql.NoClipboardException
 import de.steamwar.sql.SchematicData
@@ -50,6 +55,7 @@ class ArenaSide(
     val region: Region,
     private val colorPrefix: String,
     private val blueToRed: Vector,
+    isBlue: Boolean,
     rotated: Boolean,
 ) {
 
@@ -58,8 +64,13 @@ class ArenaSide(
 
     val rotated = rotated && gameMode.Schematic.Rotate
 
+    private val toEnemy = toEnemy(blueToRed, isBlue)
+
     private var clipboard: Clipboard? = null
     val loaded get() = clipboard != null
+
+    /** Where exactly the schematic is pasted, null if it could not be loaded */
+    val frame get() = clipboard?.let { SchematicFrame(pastedBox(it), rotated, toEnemy) }
 
     /**
      * @param revision the latest one if it is lower than 1
@@ -94,17 +105,28 @@ class ArenaSide(
         arena.resetRegion(extendRegion)
 
         val clipboard = clipboard ?: return
-        val transform = AffineTransform().rotateY(if (rotated) 180.0 else 0.0)
-        val offset = pasteOffset(clipboard)
-            .add(clipboard.origin.toVector3())
-            .subtract(clipboard.minimumPoint.toVector3())
-        val target = Vector3.at(region.centerX, region.minY.toDouble(), region.centerZ).add(transform.apply(offset)).toBlockPoint()
-
         val editSession = WorldEdit.getInstance().newEditSession(BukkitWorld(arena.world))
         val holder = ClipboardHolder(clipboard)
         holder.transform = transform
-        Operations.completeBlindly(holder.createPaste(editSession).to(target).build())
+        Operations.completeBlindly(holder.createPaste(editSession).to(pasteOrigin(clipboard)).build())
         editSession.flushSession()
+    }
+
+    private val transform get() = AffineTransform().rotateY(if (rotated) 180.0 else 0.0)
+
+    private fun pasteOrigin(clipboard: Clipboard): BlockVector3 {
+        val offset = pasteOffset(clipboard)
+            .add(clipboard.origin.toVector3())
+            .subtract(clipboard.minimumPoint.toVector3())
+        return Vector3.at(region.centerX, region.minY.toDouble(), region.centerZ).add(transform.apply(offset)).toBlockPoint()
+    }
+
+    private fun pastedBox(clipboard: Clipboard): Box {
+        fun pasted(corner: BlockVector3): BlockPosition {
+            val position = pasteOrigin(clipboard).add(transform.apply(corner.subtract(clipboard.origin).toVector3()).toBlockPoint())
+            return BlockPosition(position.x(), position.y(), position.z())
+        }
+        return Box.between(pasted(clipboard.minimumPoint), pasted(clipboard.maximumPoint))
     }
 
     private fun pasteOffset(clipboard: Clipboard): Vector3 {
@@ -142,6 +164,16 @@ class ArenaSide(
     }
 
     private companion object {
+        fun toEnemy(blueToRed: Vector, isBlue: Boolean): Direction {
+            val toRed = when {
+                blueToRed.blockZ > 0 -> Direction.SOUTH
+                blueToRed.blockZ < 0 -> Direction.NORTH
+                blueToRed.blockX > 0 -> Direction.EAST
+                else -> Direction.WEST
+            }
+            return if (isBlue) toRed else toRed.opposite()
+        }
+
         val COLORED_BLOCKS = listOf("wool", "terracotta", "stained_glass", "stained_glass_pane", "concrete", "concrete_powder", "carpet")
 
         val TEAM_COLORS = mapOf(

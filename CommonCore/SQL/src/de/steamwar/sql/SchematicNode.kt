@@ -29,6 +29,7 @@ import org.jetbrains.exposed.v1.dao.IntEntityClass
 import org.jetbrains.exposed.v1.javatime.CurrentTimestamp
 import org.jetbrains.exposed.v1.javatime.timestamp
 import org.jetbrains.exposed.v1.jdbc.insertAndGetId
+import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.update
 import java.sql.Timestamp
 import java.util.*
@@ -550,6 +551,31 @@ class SchematicNode(id: EntityID<Int>) : IntEntity(id) {
                 it[type] = SchematicType.Normal.toDB()
                 it[approvalState] = ApprovalState.NONE
             } > 0
+        }
+
+    /**
+     * Changes type and approval state if the schematic is still the one that was checked. Locks the schematic, so a
+     * version that is being saved is either noticed or saved afterwards. [schemtype] of this instance is not updated.
+     *
+     * @param checkedType the type the schematic had when the check started
+     * @param checkedVersion the revision of the [NodeData] that was checked
+     * @return `false` if the schematic was deleted, changed or locked in the meantime
+     */
+    fun setSchemtypeIfUnchanged(checkedType: SchematicType, checkedVersion: Int, type: SchematicType, approvalState: ApprovalState): Boolean =
+        checkDir {
+            useDb {
+                val current = SchematicNodeTable.select(SchematicNodeTable.type, SchematicNodeTable.approvalState)
+                    .where { SchematicNodeTable.id eq nodeId }.forUpdate().singleOrNull()
+                if (current == null || current[SchematicNodeTable.type] != checkedType.toDB() ||
+                    current[SchematicNodeTable.approvalState] !in UNLOCKED_STATES || NodeData.getRevisions(this@SchematicNode) != checkedVersion
+                ) return@useDb false
+
+                SchematicNodeTable.update({ SchematicNodeTable.id eq nodeId }) {
+                    it[this.type] = type.toDB()
+                    it[this.approvalState] = approvalState
+                }
+                true
+            }
         }
 
     fun getFileEnding(): String =

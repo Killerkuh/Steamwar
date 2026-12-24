@@ -39,8 +39,10 @@ enum class CheckPhase {
 /**
  * The state of the running check: the [schematic] stands on the blue side of the [arena], the red side is the target for
  * its cannons.
+ *
+ * @param version the revision of the schematic to check, the latest one if it is lower than 1
  */
-class CheckSession(val schematic: SchematicNode, val gameMode: GameModeConfig<Material, String>) {
+class CheckSession(val schematic: SchematicNode, val gameMode: GameModeConfig<Material, String>, version: Int = -1) {
 
     val arena = CheckArena(Bukkit.getWorlds().first(), gameMode)
 
@@ -53,7 +55,7 @@ class CheckSession(val schematic: SchematicNode, val gameMode: GameModeConfig<Ma
     private val fightRules = FightRules(this)
 
     init {
-        arena.blue.load(schematic)
+        arena.blue.load(schematic, version)
         if (schematic.isPrepared()) {
             // The revision before the preparation shows what the preparation changed
             arena.red.load(schematic, NodeData.getRevisions(schematic) - 1)
@@ -78,6 +80,17 @@ class CheckSession(val schematic: SchematicNode, val gameMode: GameModeConfig<Ma
 
             CheckPhase.FIGHT -> pasteSchematics()
         }
+    }
+
+    /**
+     * Resets the whole arena and starts the fight.
+     *
+     * @param started runs once the blocks cause updates again
+     */
+    fun restartFight(started: () -> Unit) {
+        resetArena()
+        togglePhase()
+        arena.freeze.whenThawed(started)
     }
 
     /**

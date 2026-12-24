@@ -25,6 +25,7 @@ import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.core.dao.id.IntIdTable
 import org.jetbrains.exposed.v1.dao.IntEntity
 import org.jetbrains.exposed.v1.dao.IntEntityClass
+import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insertAndGetId
 import org.jetbrains.exposed.v1.jdbc.update
 
@@ -120,6 +121,19 @@ class SchematicIndex(id: EntityID<Int>) : IntEntity(id) {
                 }
                 SchematicIndexTable.update({ (SchematicIndexTable.id eq id) and (SchematicIndexTable.sightings greaterEq FIXED_SIGHTINGS) }) {
                     it[this.fixed] = true
+                }
+            }
+        }
+
+        /**
+         * Removes what earlier self checks of this version found, so that a repeated one replaces it.
+         */
+        @JvmStatic
+        fun deleteFromSelfCheck(node: SchematicNode, version: Int, elements: Collection<Element>) {
+            useDb {
+                SchematicIndexTable.deleteWhere {
+                    (SchematicIndexTable.node eq node.id) and (SchematicIndexTable.version eq version) and
+                            (SchematicIndexTable.origin eq Source.SELF_CHECK) and (SchematicIndexTable.element inList elements)
                 }
             }
         }

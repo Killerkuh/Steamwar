@@ -52,4 +52,20 @@ class SearchlightDetectorTest {
             assertEquals(searchlights.toSet(), detector.detect(off), "rotated: $rotated")
         }
     }
+
+    @Test
+    fun findsSearchlightsThatWereCovered() {
+        val arena = TestArena()
+        val blocks = TestBlocks()
+        val searchlight = BlockPosition(4, 12, 19)
+        val cover = arena.frame.toWorld(BlockPosition(4, 12, 20))
+        blocks.lights += arena.frame.toWorld(searchlight)
+        blocks.solid += cover
+
+        val detector = SearchlightDetector(arena.frame, arena.ownRegion, arena.dimensions, blocks)
+        val off = detector.snapshot()
+        blocks.solid -= cover
+
+        assertEquals(setOf(searchlight), detector.detect(off))
+    }
 }

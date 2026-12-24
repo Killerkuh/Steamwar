@@ -20,8 +20,8 @@
 package de.steamwar.detection
 
 /**
- * Finds the searchlights by comparing the light sources before and after the player turns them on. Scans blocks, so only
- * use it once per step of the self-check and not in fights.
+ * Finds the searchlights by comparing the light sources the enemy can see before and after the player turns them on. A
+ * searchlight can be switched or covered. Scans blocks, so only use it once per step of the self-check and not in fights.
  *
  * @param region region to search in world coordinates
  * @param dimensions allowed dimensions of the schematic in world coordinates, without the extension
@@ -33,16 +33,15 @@ class SearchlightDetector(
     private val blocks: BlockView
 ) {
 
-    /** World positions of all current light sources, taken while the searchlights are off. */
-    fun snapshot(): Set<BlockPosition> = region.positions().filterTo(HashSet(), blocks::isLightSource)
+    /** World positions of all light sources visible from the front, taken while the searchlights are off or covered. */
+    fun snapshot(): Set<BlockPosition> = region.positions()
+        .filterTo(HashSet()) { blocks.isLightSource(it) && blocks.seesEnemy(it, dimensions, frame.toEnemy) }
 
     /**
      * Call while the searchlights are on.
      *
      * @param off the [snapshot] from when they were off
-     * @return relative positions of the blocks that light up and are visible from the front, compare their number with the limit
+     * @return relative positions of the light sources that became visible, compare their number with the limit
      */
-    fun detect(off: Set<BlockPosition>): Set<BlockPosition> = snapshot()
-        .filter { it !in off && blocks.seesEnemy(it, dimensions, frame.toEnemy) }
-        .mapTo(LinkedHashSet(), frame::toRelative)
+    fun detect(off: Set<BlockPosition>): Set<BlockPosition> = (snapshot() - off).mapTo(LinkedHashSet(), frame::toRelative)
 }
