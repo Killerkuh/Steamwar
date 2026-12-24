@@ -53,7 +53,7 @@ import java.util.Random;
 @Linked
 public class NewYearShow {
 
-    private static final ZoneId ZONE = ZoneId.of("Europe/Berlin");
+    static final ZoneId ZONE = ZoneId.of("Europe/Berlin");
     private static final long COUNTDOWN_SECONDS = Duration.ofHours(1).toSeconds();
     private static final long FIREWORK_SECONDS = Duration.ofMinutes(5).toSeconds();
     private static final long FINALE_SECONDS = 20;
@@ -198,6 +198,7 @@ public class NewYearShow {
             String subtitle = LobbySystem.getMessage().parse("NEW_YEAR_SUBTITLE", player);
             player.sendTitle(title, subtitle, 5, 80, 20);
             player.playSound(player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1, 1);
+            NewYearFortune.sendHint(player);
         }
 
         for (int i = 0; i < MIDNIGHT_FIREWORKS; i++) {
