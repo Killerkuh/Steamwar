@@ -24,6 +24,7 @@ import com.velocitypowered.api.util.GameProfile;
 import de.steamwar.messages.Chatter;
 import de.steamwar.sql.SteamwarUser;
 import de.steamwar.sql.UserPerm;
+import de.steamwar.velocitycore.crown.CrownManager;
 import lombok.Getter;
 import net.kyori.adventure.text.Component;
 
@@ -53,11 +54,13 @@ public interface TablistPart {
 
         public Item(Player player, boolean sameTeam) {
             this.uuid = player.getUniqueId();
-            UserPerm.Prefix prefix = SteamwarUser.get(player.getUniqueId()).prefix();
+            SteamwarUser user = SteamwarUser.get(player.getUniqueId());
+            UserPerm.Prefix prefix = user.prefix();
+            String name = player.getUsername() + CrownManager.tablistSuffix(user.getId());
             if (prefix == UserPerm.emptyPrefix && sameTeam) {
-                this.displayName = Chatter.SERIALIZER.deserialize("§f" + player.getUsername());
+                this.displayName = Chatter.SERIALIZER.deserialize("§f" + name);
             } else {
-                this.displayName = Chatter.SERIALIZER.deserialize(prefix.getColorCode() + player.getUsername());
+                this.displayName = Chatter.SERIALIZER.deserialize(prefix.getColorCode() + name);
             }
             this.properties = player.getGameProfileProperties();
         }

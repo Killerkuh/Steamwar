@@ -37,8 +37,12 @@ java {
     targetCompatibility = JavaVersion.toVersion(25)
 }
 
-tasks.compileJava {
+tasks.withType<JavaCompile>().configureEach {
     javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(25) }
+}
+
+tasks.test {
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
 }
 
 dependencies {
@@ -55,6 +59,9 @@ dependencies {
 
     implementation(project(":CommonCore"))
     implementation(project(":CommandFramework"))
+
+    testImplementation(libs.junit)
+    testImplementation(libs.hamcrest)
 }
 
 tasks.register<VelocityServer>("DevVelocity") {

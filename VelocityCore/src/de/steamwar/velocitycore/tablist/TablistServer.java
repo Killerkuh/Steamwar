@@ -29,6 +29,7 @@ import de.steamwar.persistent.Subserver;
 import de.steamwar.sql.SteamwarUser;
 import de.steamwar.velocitycore.LobbyManager;
 import de.steamwar.velocitycore.VelocityCore;
+import de.steamwar.velocitycore.crown.CrownManager;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -85,7 +86,7 @@ public class TablistServer implements TablistPart {
                 user -> onlinePlayers.stream().filter(player -> player.getUniqueId().equals(user.getUUID())).findAny()
         ).filter(Optional::isPresent).map(Optional::get).sorted(
                 (p1, p2) -> p1.getUsername().compareToIgnoreCase(p2.getUsername())
-        ).forEachOrdered(player -> players.add(new Item(player.getUniqueId(), prefix + player.getUsername(), player.getGameProfileProperties())));
+        ).forEachOrdered(player -> players.add(new Item(player.getUniqueId(), prefix + player.getUsername() + CrownManager.tablistSuffix(SteamwarUser.get(player.getUniqueId()).getId()), player.getGameProfileProperties())));
     }
 
     public static Stream<Item> teamify(List<Item> players, Player player) {

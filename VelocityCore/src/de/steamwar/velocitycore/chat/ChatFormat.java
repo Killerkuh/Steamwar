@@ -27,6 +27,7 @@ import de.steamwar.network.packets.server.PingPacket;
 import de.steamwar.sql.SteamwarUser;
 import de.steamwar.sql.Team;
 import de.steamwar.sql.UserPerm;
+import de.steamwar.velocitycore.crown.CrownManager;
 import de.steamwar.velocitycore.network.NetworkSender;
 import de.steamwar.velocitycore.util.SteamwarPrefix;
 import net.kyori.adventure.text.Component;
@@ -34,8 +35,10 @@ import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.TextReplacementConfig;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
+import net.kyori.adventure.text.format.NamedTextColor;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -59,7 +62,9 @@ public class ChatFormat {
 
         // The team prefix is its own component, so that clicking it suggests /team info
         Component teamPrefix = Component.empty();
+        Component crown = Component.empty();
         if (TEAM_PREFIX_FORMATS.contains(format)) {
+            crown = crown(receiver, user);
             if (useSwPrefix(user)) {
                 teamPrefix = Chatter.SERIALIZER.deserialize("§eS§8W")
                         .hoverEvent(HoverEvent.showText(receiver.parse(new Message("CHAT_HOVER_TEAM_CLICK", "SteamWar", "§e", "S§8W"))))
@@ -83,7 +88,20 @@ public class ChatFormat {
                 chatColorCode};
 
         Component senderPart = withPlayerInfo(receiver, user, receiver.parse(new Message(format + "_SENDER", params)));
-        return Component.text().append(teamPrefix).append(senderPart).append(receiver.parse(new Message(format, params))).build();
+        return Component.text().append(crown).append(teamPrefix).append(senderPart).append(receiver.parse(new Message(format, params))).build();
+    }
+
+    /**
+     * @return a crown listing the crowns of the user on hover, empty for users without a crown
+     */
+    private static Component crown(Chatter receiver, SteamwarUser user) {
+        List<String> crowns = CrownManager.crownsOf(user.getId());
+        if (crowns.isEmpty()) return Component.empty();
+
+        // The name has to stay the last word before the message, the Discord bridge reads it from there
+        return Component.text("♛ ", NamedTextColor.GOLD)
+                .hoverEvent(HoverEvent.showText(receiver.parse(new Message("CHAT_HOVER_CROWN", String.join("§8, §e", crowns)))))
+                .clickEvent(ClickEvent.runCommand("/crown"));
     }
 
     /**
