@@ -24,6 +24,8 @@ import de.steamwar.sql.internal.Statement;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.Month;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.Map;
@@ -41,17 +43,20 @@ public record YearReviewRankings(Instant loaded, Map<Category, Map<Integer, Long
 
     // The queries read the whole year of every player, so the result is shared between all reviews
     private static final Duration CACHE_TIME = Duration.ofHours(1);
+    // Most reviews are opened in January. Reloaded daily, because sessions still running at New Year are only saved when they end
+    private static final Duration CACHE_TIME_JANUARY = Duration.ofDays(1);
     private static final Map<Integer, YearReviewRankings> CACHE = new ConcurrentHashMap<>();
 
     private static final int MAX_PERCENT = 10;
     private static final int MAX_RANK = 10;
 
-    /**
-     * Only call this for years that have data, every year stays in the cache.
-     */
     public static YearReviewRankings get(int year) {
+        Duration cacheTime = LocalDate.now().getMonth() == Month.JANUARY ? CACHE_TIME_JANUARY : CACHE_TIME;
+        Instant oldest = Instant.now().minus(cacheTime);
+        CACHE.values().removeIf(cached -> cached.loaded().isBefore(oldest));
+
         YearReviewRankings rankings = CACHE.get(year);
-        if (rankings == null || rankings.loaded().plus(CACHE_TIME).isBefore(Instant.now())) {
+        if (rankings == null) {
             rankings = load(year);
             CACHE.put(year, rankings);
         }

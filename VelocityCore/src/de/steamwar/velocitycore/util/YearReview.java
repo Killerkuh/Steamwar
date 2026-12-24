@@ -30,6 +30,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.Month;
+import java.time.Year;
 import java.util.*;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -97,13 +98,10 @@ public record YearReview(int year, List<PlayedSession> sessions, List<PlayedFigh
     }
 
     /**
-     * The percentage of the year the player was online, for the running year only counting the time that has passed.
+     * The percentage of the year the player was online.
      */
     public double percentOnline() {
-        LocalDateTime start = LocalDate.of(year, 1, 1).atStartOfDay();
-        LocalDateTime end = start.plusYears(1);
-        LocalDateTime now = LocalDateTime.now();
-        return hoursPlayed() * 3600 * 100 / Duration.between(start, now.isBefore(end) ? now : end).getSeconds();
+        return hoursPlayed() * 100 / (Year.of(year).length() * 24);
     }
 
     public long longestSession() {

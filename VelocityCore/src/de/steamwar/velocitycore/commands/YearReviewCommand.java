@@ -70,6 +70,10 @@ public class YearReviewCommand extends SWCommand {
     public void review(PlayerChatter sender, @ErrorMessage("YEARREVIEW_INVALID_YEAR") int year) {
         // As text, a number would get a thousands separator
         String yearName = Integer.toString(year);
+        if (year > latestYear()) {
+            sender.system("YEARREVIEW_NOT_OVER", yearName);
+            return;
+        }
 
         YearReview review = YearReview.load(sender.user(), year);
         if (review.isEmpty()) {
@@ -89,8 +93,8 @@ public class YearReviewCommand extends SWCommand {
     }
 
     private int latestYear() {
-        // In January the finished year is the interesting one
-        return LocalDate.now().minusMonths(1).getYear();
+        // Only years that are over can be looked back on
+        return LocalDate.now().getYear() - 1;
     }
 
     private List<Statistic> statistics(PlayerChatter sender, YearReview review) {
