@@ -19,7 +19,9 @@
 
 package de.steamwar.network.handlers;
 
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import de.steamwar.core.Core;
 import de.steamwar.inventory.SWAnvilInv;
 import de.steamwar.inventory.SWInventory;
 import de.steamwar.inventory.SWItem;
@@ -31,6 +33,7 @@ import de.steamwar.network.packets.server.AnvilInventoryPacket;
 import de.steamwar.network.packets.server.InventoryPacket;
 import de.steamwar.sql.SteamwarUser;
 import org.bukkit.Bukkit;
+import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.InventoryType;
 
@@ -43,19 +46,29 @@ public class InventoryHandler extends PacketHandler {
     public static void handleInventoryPacket(InventoryPacket packet) {
         Player player = Bukkit.getPlayer(SteamwarUser.byId(packet.getPlayer()).getUUID());
         Map<Integer, SWItem> items = new HashMap<>();
+        Map<Integer, Integer> revealDelays = new HashMap<>();
         packet.getItems().forEach((i, item) -> {
-            @SuppressWarnings("deprecation") SWItem it = SWItem.getItemFromJson(new JsonParser().parse(item).getAsJsonObject());
+            @SuppressWarnings("deprecation") JsonObject json = new JsonParser().parse(item).getAsJsonObject();
+            SWItem it = SWItem.getItemFromJson(json);
             it.setCallback(click -> NetworkSender.send(InventoryCallbackPacket.builder().owner(packet.getPlayer()).position(i).type(InventoryCallbackPacket.CallbackType.CLICK).clickType(InventoryCallbackPacket.ClickType.getByName(click.name())).build(), player));
             items.put(i, it);
+            if (json.has("revealDelay")) revealDelays.put(i, json.get("revealDelay").getAsInt());
         });
 
-        SWInventory inventory = new SWInventory(player, packet.getSize(), packet.getTitle(), items);
+        Map<Integer, SWItem> shownItems = new HashMap<>(items);
+        revealDelays.keySet().forEach(i -> shownItems.put(i, new SWItem(Material.BLACK_STAINED_GLASS_PANE, " ", click -> {
+        })));
+
+        SWInventory inventory = new SWInventory(player, packet.getSize(), packet.getTitle(), shownItems);
         inventory.addCloseCallback(click -> {
             if (player.getOpenInventory().getType() != InventoryType.CHEST) {
                 NetworkSender.send(InventoryCallbackPacket.builder().owner(packet.getPlayer()).type(InventoryCallbackPacket.CallbackType.CLOSE).build(), player);
             }
         });
         inventory.open();
+
+        // Only changes the slots, so a menu the player closed in the meantime stays closed
+        revealDelays.forEach((i, delay) -> Bukkit.getScheduler().runTaskLater(Core.getInstance(), () -> inventory.setItem(i, items.get(i)), delay));
     }
 
     @Handler

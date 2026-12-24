@@ -42,6 +42,12 @@ public class SWItem {
     @Getter
     private InvCallback callback;
     private int customModelData = 0;
+    /**
+     * Ticks after opening the inventory until the item is shown, a glass pane covers it until then.
+     *
+     * @implSpec 0 by default, the item is shown right away
+     */
+    private int revealDelay = 0;
 
     public SWItem(String material, Message title) {
         this.material = material.toUpperCase();
@@ -87,6 +93,9 @@ public class SWItem {
         }
         if (customModelData > 0) {
             object.addProperty("customModelData", customModelData);
+        }
+        if (revealDelay > 0) {
+            object.addProperty("revealDelay", revealDelay);
         }
 
         return object;

@@ -41,6 +41,11 @@ public class YearReviewCommand extends SWCommand {
 
     private static final int TOP_ENTRIES = 3;
 
+    private static final int STEP_SIZE = 27;
+    private static final int STEP_CENTER = 13;
+    private static final int REVEAL_TICKS_PER_COLUMN = 3;
+    private static final int REVEAL_TICKS_CENTER = 20;
+
     public YearReviewCommand() {
         super("yearreview", "jahresrueckblick", "rueckblick");
     }
@@ -91,8 +96,14 @@ public class YearReviewCommand extends SWCommand {
     }
 
     private void openStep(PlayerChatter sender, String yearName, List<SWItem> steps, int step, Runnable openOverview) {
-        SWInventory inventory = new SWInventory(sender, 27, new Message("YEARREVIEW_STEP_TITLE", yearName, step + 1, steps.size()));
-        addItem(inventory, 13, steps.get(step));
+        SWInventory inventory = new SWInventory(sender, STEP_SIZE, new Message("YEARREVIEW_STEP_TITLE", yearName, step + 1, steps.size()));
+        // The color runs from both sides to the center, where the statistic appears last
+        for (int position = 0; position < STEP_SIZE; position++) {
+            int distance = Math.abs(position % 9 - STEP_CENTER % 9);
+            addItem(inventory, position, new SWItem("YELLOW_STAINED_GLASS_PANE", new Message("PLAIN_STRING", " ")), (5 - distance) * REVEAL_TICKS_PER_COLUMN);
+        }
+        addItem(inventory, STEP_CENTER, steps.get(step), REVEAL_TICKS_CENTER);
+        // The buttons are there from the start, so nobody has to wait for the animation
         if (step > 0) {
             inventory.addItem(18, new SWItem("ARROW", new Message("UTIL_LIST_BACK_ARROW_HOVER")), click -> openStep(sender, yearName, steps, step - 1, openOverview));
         }
@@ -106,14 +117,15 @@ public class YearReviewCommand extends SWCommand {
 
     private void openOverview(PlayerChatter sender, String yearName, SWItem title, List<Statistic> statistics) {
         SWInventory inventory = new SWInventory(sender, 36, new Message("YEARREVIEW_TITLE", yearName));
-        addItem(inventory, 4, title);
+        addItem(inventory, 4, title, 0);
         for (int i = 0; i < statistics.size(); i++) {
-            addItem(inventory, 19 + i, statistics.get(i).item());
+            addItem(inventory, 19 + i, statistics.get(i).item(), 0);
         }
         inventory.open();
     }
 
-    private void addItem(SWInventory inventory, int position, SWItem item) {
+    private void addItem(SWInventory inventory, int position, SWItem item, int revealDelay) {
+        item.setRevealDelay(revealDelay);
         inventory.addItem(position, item, click -> {
         });
     }
