@@ -44,6 +44,9 @@ enum class CheckPhase {
  */
 class CheckSession(val schematic: SchematicNode, val gameMode: GameModeConfig<Material, String>, version: Int = -1) {
 
+    /** The checked revision */
+    val version = if (version < 1) NodeData.getRevisions(schematic) else version
+
     val arena = CheckArena(Bukkit.getWorlds().first(), gameMode)
 
     var phase = CheckPhase.SETUP
@@ -52,10 +55,13 @@ class CheckSession(val schematic: SchematicNode, val gameMode: GameModeConfig<Ma
     /** If exploding TNT destroys blocks */
     var tntDamage = true
 
+    /** Runs every time the schematic is in its original state again */
+    var onPaste: () -> Unit = {}
+
     private val fightRules = FightRules(this)
 
     init {
-        arena.blue.load(schematic, version)
+        arena.blue.load(schematic, this.version)
         if (schematic.isPrepared()) {
             // The revision before the preparation shows what the preparation changed
             arena.red.load(schematic, NodeData.getRevisions(schematic) - 1)
@@ -111,6 +117,7 @@ class CheckSession(val schematic: SchematicNode, val gameMode: GameModeConfig<Ma
             arena.blue.paste()
             pasteDisarmedTarget()
         }
+        onPaste()
     }
 
     fun pasteTarget() {

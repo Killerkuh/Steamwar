@@ -35,6 +35,9 @@ dependencies {
     implementation(project(":SchematicDetection")) {
         isTransitive = false
     }
+    implementation(project(":SchematicOverlay")) {
+        isTransitive = false
+    }
 
     compileOnly(libs.netty)
     compileOnly(libs.paperapi)

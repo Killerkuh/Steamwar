@@ -36,6 +36,7 @@ tasks.shadowJar {
     dependencies {
         include(project(":HiderCore"))
         include(project(":SchematicDetection"))
+        include(project(":SchematicOverlay"))
     }
 }
 
@@ -44,6 +45,9 @@ dependencies {
     compileOnly(project(":KotlinCore", "default"))
     implementation(project(":HiderCore"))
     implementation(project(":SchematicDetection")) {
+        isTransitive = false
+    }
+    implementation(project(":SchematicOverlay")) {
         isTransitive = false
     }
 

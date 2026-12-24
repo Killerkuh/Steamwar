@@ -235,7 +235,8 @@ public class SchematicMonitor implements Listener {
             for (CannonViolation violation : violations) {
                 SchematicViolation.Kind kind = SchematicViolation.Kind.valueOf(violation.getKind().name());
                 Integer replayTick = violation.getTick() == null ? null : violation.getTick().intValue();
-                SchematicViolation.create(node, version, fightId, replayTick, kind, violation.getMeasured(), violation.getLimit());
+                Integer cannon = violation.getCannon() == null ? null : CannonStorage.findId(node, version, violation.getCannon());
+                SchematicViolation.create(node, version, fightId, replayTick, cannon, kind, violation.getMeasured(), violation.getLimit());
                 unseen |= !seenKinds.contains(kind);
             }
 

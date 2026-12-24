@@ -27,7 +27,7 @@ import de.steamwar.fightsystem.events.TeamLeaveEvent;
 import de.steamwar.fightsystem.fight.Fight;
 import de.steamwar.fightsystem.fight.FightSchematic;
 import de.steamwar.fightsystem.fight.FightTeam;
-import de.steamwar.fightsystem.record.EmbeddedSchematic;
+import de.steamwar.fightsystem.record.ReplayVersion;
 import de.steamwar.fightsystem.states.FightState;
 import de.steamwar.fightsystem.states.OneShotStateDependent;
 import de.steamwar.fightsystem.states.StateDependentListener;
@@ -59,7 +59,7 @@ public class SchematicReports implements Listener {
     private static final SchematicType TYPE = Config.GameModeConfig.Schematic.Type;
 
     private static CurrentFight currentFight = new CurrentFight();
-    // The versions shown in the replay by schematic, 0 if it is not the newest version
+    // The versions shown in the replay by schematic, 0 if unknown
     private static final Map<Integer, Integer> replayVersions = new ConcurrentHashMap<>();
 
     public SchematicReports() {
@@ -223,19 +223,11 @@ public class SchematicReports implements Listener {
                     .anyMatch(schematic -> schematic != null && schematic.getValue() == schematicId);
         }
 
-        /**
-         * A replay does not store the revision. Reports against older versions have no effect, so only the newest one
-         * has to be compared.
-         */
         private int getReplayVersion() throws IOException {
             Integer known = replayVersions.get(schematicId);
             if (known != null) return known;
 
-            int newest = NodeData.getRevisions(node);
-            NodeData data = NodeData.get(node, newest);
-            // The same content can be saved again after the fight
-            boolean existed = !data.getCreatedAt().getValue().isAfter(de.steamwar.sql.Fight.getById(Config.ReplayID).getStartTime().toInstant());
-            int played = existed && EmbeddedSchematic.matches(contentHash, data) ? newest : 0;
+            int played = ReplayVersion.find(node, contentHash);
             replayVersions.put(schematicId, played);
             return played;
         }
