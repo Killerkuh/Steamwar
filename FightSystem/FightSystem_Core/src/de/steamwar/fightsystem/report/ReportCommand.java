@@ -19,10 +19,10 @@
 
 package de.steamwar.fightsystem.report;
 
-import de.steamwar.command.PreviousArguments;
 import de.steamwar.command.TypeMapper;
 import de.steamwar.fightsystem.FightSystem;
 import de.steamwar.fightsystem.commands.FightSWCommand;
+import de.steamwar.fightsystem.commands.FightTeamMapper;
 import de.steamwar.fightsystem.fight.Fight;
 import de.steamwar.fightsystem.fight.FightTeam;
 import de.steamwar.inventory.SWAnvilInv;
@@ -33,10 +33,8 @@ import de.steamwar.linkage.Linked;
 import de.steamwar.message.Message;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
-import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
-import java.util.Collection;
 import java.util.List;
 
 @Linked
@@ -115,16 +113,6 @@ public class ReportCommand extends FightSWCommand {
 
     @ClassMapper(value = FightTeam.class, local = true)
     public TypeMapper<FightTeam> teamMapper() {
-        return new TypeMapper<>() {
-            @Override
-            public FightTeam map(CommandSender sender, PreviousArguments previousArguments, String input) {
-                return Fight.getTeamByName(input);
-            }
-
-            @Override
-            public Collection<String> tabCompletes(CommandSender sender, PreviousArguments previousArguments, String input) {
-                return Fight.teams().stream().map(FightTeam::getName).toList();
-            }
-        };
+        return new FightTeamMapper();
     }
 }

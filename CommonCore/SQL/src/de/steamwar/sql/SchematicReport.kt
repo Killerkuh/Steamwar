@@ -137,13 +137,20 @@ class SchematicReport(id: EntityID<Int>) : IntEntity(id) {
             }
 
         /**
-         * Closes all open reports against the schematic without a result, for example after a checker approved it.
+         * Closes all open reports against the schematic after a checker decided about it.
+         *
+         * @param unfounded the ids of the reports the checker rejected
+         * @param status of all others, [Status.CONFIRMED] if the schematic was declined
          */
         @JvmStatic
-        fun closeOpen(node: SchematicNode) {
+        fun closeOpen(node: SchematicNode, unfounded: Collection<Int>, status: Status) {
             useDb {
-                SchematicReportTable.update({ (SchematicReportTable.node eq node.id) and (SchematicReportTable.status eq Status.OPEN) }) {
-                    it[status] = Status.CLOSED
+                val open = (SchematicReportTable.node eq node.id) and (SchematicReportTable.status eq Status.OPEN)
+                SchematicReportTable.update({ open and (SchematicReportTable.id inList unfounded) }) {
+                    it[this.status] = Status.UNFOUNDED
+                }
+                SchematicReportTable.update({ open }) {
+                    it[this.status] = status
                 }
             }
         }

@@ -55,6 +55,8 @@ class SchematicNode(id: EntityID<Int>) : IntEntity(id) {
         private val fieldIndex: Map<Expression<*>, Int> =
             SchematicNodeTable.columns.mapIndexed { index, column -> column to index }.toMap()
 
+        private val UNLOCKED_STATES = listOf(ApprovalState.NONE, ApprovalState.SELF_APPROVED, ApprovalState.MANUAL_APPROVED)
+
         private val FORBIDDEN_NAMES = listOf("public")
         private val FORBIDDEN_CHARS = listOf('/', '\\', '<', '>', '^', '°', '\'', '"', ' ')
 
@@ -484,22 +486,70 @@ class SchematicNode(id: EntityID<Int>) : IntEntity(id) {
         }
 
     /**
+     * If the schematic waits for a recheck. The owner may then only withdraw it, see [withdraw].
+     */
+    fun isLocked() =
+        approvalState == ApprovalState.QUEUED_SOFT || approvalState == ApprovalState.QUEUED_HARD
+
+    /**
+     * If a checker has to look at the schematic, because it was submitted or [isLocked].
+     */
+    fun awaitsCheck() =
+        !isDir() && (schemtype.check() || isLocked())
+
+    /**
      * Queues the schematic for a recheck, it stays playable. The check and the change happen in one step, so
      * concurrent calls from different servers queue it only once. [approvalState] of this instance is not updated.
      *
      * @param type the fight type the schematic was used as
-     * @return `false` if the schematic is already queued or does not have the [type] anymore
+     * @return the id of the [SchematicLock], or `null` if the schematic is already queued or does not have the [type] anymore
      */
-    fun queueSoft(type: SchematicType): Boolean =
+    fun queueSoft(type: SchematicType, origin: SchematicLock.Origin): Int? =
+        lock(type, type, ApprovalState.QUEUED_SOFT, origin)
+
+    /**
+     * Takes the schematic out of play at once and queues it for a recheck, also if it is already queued by [queueSoft].
+     * Types without a check have no queue, their schematics go back to [SchematicType.Normal]. Type and [approvalState] of
+     * this instance are not updated.
+     *
+     * @param type the fight type the schematic was used as
+     * @return the id of the [SchematicLock], or `null` if the schematic does not have the [type] anymore
+     */
+    fun lockHard(type: SchematicType, origin: SchematicLock.Origin): Int? =
+        if (type.hasCheck()) {
+            lock(type, type.checkType!!, ApprovalState.QUEUED_HARD, origin)
+        } else {
+            lock(type, SchematicType.Normal, ApprovalState.NONE, origin)
+        }
+
+    private fun lock(type: SchematicType, lockedType: SchematicType, state: ApprovalState, origin: SchematicLock.Origin): Int? =
         checkDir {
             useDb {
-                SchematicNodeTable.update({
-                    (SchematicNodeTable.id eq nodeId) and (SchematicNodeTable.type eq type.toDB()) and
-                            (SchematicNodeTable.approvalState notInList listOf(ApprovalState.QUEUED_SOFT, ApprovalState.QUEUED_HARD))
+                val replaceable = if (state == ApprovalState.QUEUED_SOFT) UNLOCKED_STATES else UNLOCKED_STATES + ApprovalState.QUEUED_SOFT
+                val locked = SchematicNodeTable.update({
+                    (SchematicNodeTable.id eq nodeId) and (SchematicNodeTable.type eq type.toDB()) and (SchematicNodeTable.approvalState inList replaceable)
                 }) {
-                    it[approvalState] = ApprovalState.QUEUED_SOFT
+                    it[this.type] = lockedType.toDB()
+                    it[approvalState] = state
                 } > 0
+                if (locked) SchematicLock.create(this@SchematicNode, type, state != ApprovalState.QUEUED_SOFT, origin) else null
             }
+        }
+
+    /**
+     * Takes a locked schematic out of the queue, it goes back to [SchematicType.Normal]. Type and [approvalState] of this
+     * instance are not updated.
+     *
+     * @return `false` if the schematic is not locked anymore
+     */
+    fun withdraw(): Boolean =
+        useDb {
+            SchematicNodeTable.update({
+                (SchematicNodeTable.id eq nodeId) and (SchematicNodeTable.approvalState inList listOf(ApprovalState.QUEUED_SOFT, ApprovalState.QUEUED_HARD))
+            }) {
+                it[type] = SchematicType.Normal.toDB()
+                it[approvalState] = ApprovalState.NONE
+            } > 0
         }
 
     fun getFileEnding(): String =

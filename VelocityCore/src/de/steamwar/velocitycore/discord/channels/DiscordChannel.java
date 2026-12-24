@@ -83,12 +83,16 @@ public class DiscordChannel extends Chatter.PlayerlessChatter {
         }
     }
 
-    public void send(String message) {
-        message = message
+    protected static String withoutMentions(String message) {
+        return message
                 .replace("&", "")
                 .replace("@everyone", "@\u200Beveryone")
                 .replace("@here", "@\u200Bhere")
                 .replaceAll("<([@#])(!?\\d+)>", "<$1\u200B$2>");
+    }
+
+    public void send(String message) {
+        message = withoutMentions(message);
 
         if (maxNumberOfWebhooks > 0 && getChannel() instanceof TextChannel && message.contains("»")) {
             String[] strings = message.split("»", 2);

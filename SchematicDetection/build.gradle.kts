@@ -22,7 +22,7 @@ plugins {
 }
 
 dependencies {
-    // Both are on every server, Gson comes with Paper
+    // Both are on every server, Gson comes with Paper and Velocity
     compileOnly(project(":CommonCore:SQL"))
     compileOnly("com.google.code.gson:gson:2.11.0")
 

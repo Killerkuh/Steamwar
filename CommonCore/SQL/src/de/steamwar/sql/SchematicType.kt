@@ -100,6 +100,12 @@ data class SchematicType(
     fun checkType() =
         if (manualCheck) checkType else this
 
+    /**
+     * If schematics of this fight type have to be approved by a checker, so there is a queue for them.
+     */
+    fun hasCheck() =
+        type == Type.FIGHT_TYPE && manualCheck && checkType != null
+
     fun isAssignable() =
         type == Type.NORMAL || (type == Type.FIGHT_TYPE && checkType != null) || !manualCheck
 

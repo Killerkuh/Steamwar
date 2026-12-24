@@ -68,7 +68,8 @@ public class SchematicCommandHelp {
                 "HELP_EDIT_6",
                 "HELP_EDIT_7",
                 "HELP_EDIT_8",
-                "HELP_EDIT_9"
+                "HELP_EDIT_9",
+                "HELP_EDIT_10"
         }),
         MEMBER("HELP_SHARE", "HELP_SHARE_HOVER", new String[]{
                 "HELP_SHARE_1",

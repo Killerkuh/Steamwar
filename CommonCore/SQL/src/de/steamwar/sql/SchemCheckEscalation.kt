@@ -51,6 +51,15 @@ object SchemCheckEscalation {
         node.approvalState != SchematicNode.ApprovalState.NONE && CheckedSchematic.getLastAccepted(node)?.kind == CheckedSchematic.Kind.SELF
 
     /**
+     * @param config the game mode of the locked [node]
+     * @return whether withdrawing [node] counts like a rejection of its self approval, so the owner gets the next step
+     */
+    @JvmStatic
+    fun isWithdrawalRejection(node: SchematicNode, config: GameModeConfig<*, *>) =
+        isSelfApproved(node) && (node.approvalState == SchematicNode.ApprovalState.QUEUED_HARD ||
+                SchematicReport.isThresholdReached(node, NodeData.getRevisions(node), config))
+
+    /**
      * Gives [user] the next step. A running punishment is never shortened, a permanent one stays as it is.
      *
      * @return the new punishment, or null if the user is already punished permanently

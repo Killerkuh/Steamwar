@@ -46,10 +46,8 @@ public class Check implements Listener {
     }
 
     private boolean checkPermission(SteamwarUser user, SchematicNode schematic) {
-        GameModeConfig<Object, String> gameModeConfig = GameModeConfig.getAll().stream()
-                .filter(gmc -> gmc.Schematic.Type != null && gmc.Schematic.Type.checkType() != null && schematic.getSchemtype().name().equals(gmc.Schematic.Type.checkType().name()))
-                .findFirst()
-                .orElse(null);
+        // Also finds schematics that keep their fight type during a recheck
+        GameModeConfig<Object, String> gameModeConfig = GameModeConfig.getBySchematicType(schematic.getSchemtype());
         if (gameModeConfig == null) gameModeConfig = GameModeConfig.getDefaults();
         return checkPermission(user, gameModeConfig);
     }

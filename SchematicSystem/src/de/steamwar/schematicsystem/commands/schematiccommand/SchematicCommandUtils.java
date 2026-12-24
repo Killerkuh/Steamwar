@@ -241,6 +241,9 @@ public class SchematicCommandUtils {
                                 .event(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/schem changetype " + node.generateBreadcrumbs(user)))
                                 .create()
                 );
+                if (node.isLocked()) {
+                    SchematicSystem.MESSAGE.sendPrefixless("UTIL_INFO_LOCKED", player, SchematicSystem.MESSAGE.parse(GUI.lockStatus(node), player));
+                }
             } else {
                 SchematicSystem.MESSAGE.sendPrefixless("UTIL_INFO_TYPE", player, node.getSchemtype().name());
             }
@@ -426,6 +429,8 @@ public class SchematicCommandUtils {
             return;
         }
 
+        if (isLocked(player, node)) return;
+
         if (node.getSchemtype().equals(type)) {
             SchematicSystem.MESSAGE.send("UTIL_TYPE_ALREADY", player);
             return;
@@ -477,6 +482,17 @@ public class SchematicCommandUtils {
         }
     }
 
+    /**
+     * Tells the player that the schematic has to be withdrawn first. The node can be older than the lock, so this reads it again.
+     */
+    public static boolean isLocked(Player player, SchematicNode node) {
+        SchematicNode current = SchematicNode.getSchematicNode(node.getId());
+        if (current == null || !current.isLocked()) return false;
+
+        SchematicSystem.MESSAGE.send("UTIL_LOCKED", player);
+        return true;
+    }
+
     private static boolean autoCheckSchem(Player player, SchematicNode node, GameModeConfig<Material, String> checkSchemType) {
         AutoCheckerResult result;
         try {
@@ -505,6 +521,8 @@ public class SchematicCommandUtils {
             submitSchemGUI(player, node, type);
         });
         inv.setItem(7, Material.LIGHT_GRAY_DYE, (byte) 7, SchematicSystem.MESSAGE.parse("UTIL_SUBMIT_DIRECT", player), click -> {
+            if (isLocked(player, node)) return;
+
             GameModeConfig<Material, String> checkSchemType = SchematicSystem.getGameModeConfig(type);
             if (!autoCheckSchem(player, node, checkSchemType)) return;
 
@@ -513,6 +531,8 @@ public class SchematicCommandUtils {
             player.closeInventory();
         });
         inv.setItem(8, Material.LIME_DYE, (byte) 10, SchematicSystem.MESSAGE.parse("UTIL_SUBMIT_EXTEND", player), click -> {
+            if (isLocked(player, node)) return;
+
             GameModeConfig<Material, String> checkSchemType = SchematicSystem.getGameModeConfig(type);
             if (!autoCheckSchem(player, node, checkSchemType)) return;
 

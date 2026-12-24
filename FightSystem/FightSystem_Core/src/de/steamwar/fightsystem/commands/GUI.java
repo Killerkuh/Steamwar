@@ -271,6 +271,13 @@ public class GUI {
     private static void schemSelect(Player p, SchematicNode node) {
         FightTeam fightTeam = Fight.getPlayerTeam(p);
         if (fightTeam == null) return;
+        // The unchecked schematics contain locked ones, and it can be locked while the player chooses
+        SchematicNode current = SchematicNode.byId(node.getId());
+        if (!Config.test() && current != null && current.getApprovalState() == SchematicNode.ApprovalState.QUEUED_HARD) {
+            msg.send("SCHEM_LOCKED", p, node.getName());
+            p.closeInventory();
+            return;
+        }
         if (Config.test() || FightState.getFightState() != FightState.POST_SCHEM_SETUP) {
             fightTeam.pasteSchem(node);
         }

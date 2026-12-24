@@ -74,6 +74,13 @@ public class PrepareSchem implements Listener {
                     return;
                 }
 
+                // Sending it in again would take a schematic locked in the meantime out of the recheck
+                if (schem.isLocked()) {
+                    FightSystem.getMessage().broadcast("PREPARE_SCHEM_LOCKED");
+                    Bukkit.shutdown();
+                    return;
+                }
+
                 try {
                     region.forEach((x, y, z) -> {
                         if (Config.world.getBlockAt(x, y, z).getType() == Material.MOVING_PISTON && !stationaryMovingPistons.contains(new Vector(x, y, z))) {
