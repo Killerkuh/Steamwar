@@ -28,11 +28,16 @@ import de.steamwar.sql.SteamwarUser;
 import de.steamwar.velocitycore.inventory.SWInventory;
 import de.steamwar.velocitycore.inventory.SWItem;
 import de.steamwar.velocitycore.util.YearReview;
+import de.steamwar.velocitycore.util.YearReviewActivity;
 
 import java.time.LocalDate;
 import java.time.format.TextStyle;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -41,10 +46,15 @@ public class YearReviewCommand extends SWCommand {
 
     private static final int TOP_ENTRIES = 3;
 
+    private static final int OVERVIEW_COLUMNS = 7;
+
     private static final int STEP_SIZE = 27;
     private static final int STEP_CENTER = 13;
     private static final int REVEAL_TICKS_PER_COLUMN = 3;
     private static final int REVEAL_TICKS_CENTER = 20;
+
+    // The names the FightSystem stores for its win conditions, everything else is shown as stored
+    private static final Set<String> TRANSLATED_DEFEATS = Set.of("AllDead", "LeaderDead", "TechKO", "WaterTechKO", "PumpkinTechKO", "Percent", "PercentTimeout", "HeartTimeout", "Points", "TeamOffline", "AmongUs", "Referee", "operator");
 
     public YearReviewCommand() {
         super("yearreview", "jahresrueckblick", "rueckblick");
@@ -83,16 +93,32 @@ public class YearReviewCommand extends SWCommand {
     }
 
     private List<Statistic> statistics(PlayerChatter sender, YearReview review) {
+        YearReviewActivity activity = review.activity();
+        boolean hasSessions = !review.sessions().isEmpty();
         boolean hasFights = !review.fights().isEmpty();
-        return List.of(
-                new Statistic(playtimeItem(sender, review), !review.sessions().isEmpty()),
+        List<YearReview.Encounter> teammates = review.topTeammates(TOP_ENTRIES);
+        List<YearReview.Encounter> rivals = review.topRivals(TOP_ENTRIES);
+
+        List<Statistic> statistics = new ArrayList<>(List.of(
+                new Statistic(playtimeItem(sender, review), hasSessions),
+                new Statistic(sessionsItem(review), hasSessions),
                 new Statistic(fightsItem(review), hasFights),
+                new Statistic(fightTimeItem(review), review.timeInFights() > 0),
                 new Statistic(killsItem(review), hasFights),
                 new Statistic(gameModesItem(review), hasFights),
-                new Statistic(teammatesItem(review), !review.topTeammates(TOP_ENTRIES).isEmpty()),
-                new Statistic(rivalsItem(review), !review.topRivals(TOP_ENTRIES).isEmpty()),
-                new Statistic(schematicsItem(review), review.schematicChecks().checked() > 0)
-        );
+                new Statistic(teammatesItem(teammates), !teammates.isEmpty()),
+                new Statistic(rivalsItem(rivals), !rivals.isEmpty()),
+                new Statistic(schematicsItem(review), review.schematicChecks().checked() > 0),
+                new Statistic(chatItem(activity.chat()), activity.chat().messages() > 0),
+                new Statistic(commandsItem(activity), !activity.commands().isEmpty() || activity.guiClicks() > 0),
+                new Statistic(buildServersItem(activity), activity.buildTime().own() + activity.buildTime().others() > 0 || !activity.visited().isEmpty()),
+                new Statistic(visitorsItem(activity), !activity.visitors().isEmpty())
+        ));
+        // Not part of the overview of everyone else, most players never check schematics
+        if (review.checksAsChecker() > 0) {
+            statistics.add(new Statistic(checkerItem(review), true));
+        }
+        return statistics;
     }
 
     private void openStep(PlayerChatter sender, String yearName, List<SWItem> steps, int step, Runnable openOverview) {
@@ -116,10 +142,10 @@ public class YearReviewCommand extends SWCommand {
     }
 
     private void openOverview(PlayerChatter sender, String yearName, SWItem title, List<Statistic> statistics) {
-        SWInventory inventory = new SWInventory(sender, 36, new Message("YEARREVIEW_TITLE", yearName));
+        SWInventory inventory = new SWInventory(sender, 45, new Message("YEARREVIEW_TITLE", yearName));
         addItem(inventory, 4, title, 0);
         for (int i = 0; i < statistics.size(); i++) {
-            addItem(inventory, 19 + i, statistics.get(i).item(), 0);
+            addItem(inventory, 19 + i / OVERVIEW_COLUMNS * 9 + i % OVERVIEW_COLUMNS, statistics.get(i).item(), 0);
         }
         inventory.open();
     }
@@ -141,21 +167,54 @@ public class YearReviewCommand extends SWCommand {
     private SWItem playtimeItem(PlayerChatter sender, YearReview review) {
         SWItem item = new SWItem("CLOCK", new Message("YEARREVIEW_PLAYTIME"))
                 .addLore(new Message("YEARREVIEW_PLAYTIME_HOURS", review.hoursPlayed()))
-                .addLore(new Message("YEARREVIEW_PLAYTIME_SESSIONS", review.sessions().size()));
+                .addLore(new Message("YEARREVIEW_PLAYTIME_SESSIONS", review.sessions().size()))
+                .addLore(new Message("YEARREVIEW_PLAYTIME_PERCENT", review.percentOnline()));
         review.favouriteMonth().ifPresent(month -> item.addLore(new Message("YEARREVIEW_PLAYTIME_MONTH", month.getDisplayName(TextStyle.FULL_STANDALONE, sender.getLocale()))));
         review.favouriteJoinHour().ifPresent(hour -> item.addLore(new Message("YEARREVIEW_PLAYTIME_HOUR", hour)));
         return item;
+    }
+
+    private SWItem sessionsItem(YearReview review) {
+        SWItem item = new SWItem("CAMPFIRE", new Message("YEARREVIEW_SESSIONS"));
+        if (review.sessions().isEmpty()) return item.addLore(new Message("YEARREVIEW_NONE"));
+
+        item
+                .addLore(new Message("YEARREVIEW_SESSIONS_LONGEST", duration(review.longestSession())))
+                .addLore(new Message("YEARREVIEW_SESSIONS_SHORTEST", duration(review.shortestSession())))
+                .addLore(new Message("YEARREVIEW_SESSIONS_DAYS", review.mostDaysInARow()));
+        review.longestBreak().ifPresent(seconds -> item.addLore(new Message("YEARREVIEW_SESSIONS_BREAK", duration(seconds))));
+        return item;
+    }
+
+    private Message duration(long seconds) {
+        if (seconds >= 86400) return new Message("YEARREVIEW_DURATION_DAYS", seconds / 86400, seconds % 86400 / 3600);
+        if (seconds >= 3600) return new Message("YEARREVIEW_DURATION_HOURS", seconds / 3600, seconds % 3600 / 60);
+        if (seconds >= 60) return new Message("YEARREVIEW_DURATION_MINUTES", seconds / 60, seconds % 60);
+        return new Message("YEARREVIEW_DURATION_SECONDS", seconds);
     }
 
     private SWItem fightsItem(YearReview review) {
         SWItem item = new SWItem("DIAMOND_SWORD", new Message("YEARREVIEW_FIGHTS", review.fights().size()));
         if (review.fights().isEmpty()) return item.addLore(new Message("YEARREVIEW_NONE"));
 
-        return item
+        item
                 .addLore(new Message("YEARREVIEW_FIGHTS_RESULTS", review.count(YearReview.Result.WIN), review.count(YearReview.Result.LOSS), review.count(YearReview.Result.DRAW)))
                 .addLore(new Message("YEARREVIEW_FIGHTS_STREAK", review.longestWinStreak()))
                 .addLore(new Message("YEARREVIEW_FIGHTS_LED", review.fightsLed()))
                 .addLore(new Message("YEARREVIEW_FIGHTS_EVENT", review.eventFights()));
+        review.favouriteKit().ifPresent(kit -> item.addLore(new Message("YEARREVIEW_FIGHTS_KIT", kit)));
+        review.mostCommonDefeat().ifPresent(defeat -> item.addLore(new Message("YEARREVIEW_FIGHTS_DEFEAT", TRANSLATED_DEFEATS.contains(defeat) ? new Message("YEARREVIEW_DEFEAT_" + defeat.toUpperCase(Locale.ROOT)) : defeat)));
+        return item;
+    }
+
+    private SWItem fightTimeItem(YearReview review) {
+        SWItem item = new SWItem("COMPASS", new Message("YEARREVIEW_FIGHT_TIME"));
+        if (review.timeInFights() == 0) return item.addLore(new Message("YEARREVIEW_NONE"));
+
+        item.addLore(new Message("YEARREVIEW_FIGHT_TIME_TOTAL", duration(review.timeInFights())));
+        review.fastest(YearReview.Result.WIN).ifPresent(seconds -> item.addLore(new Message("YEARREVIEW_FIGHT_TIME_WIN", duration(seconds))));
+        review.fastest(YearReview.Result.LOSS).ifPresent(seconds -> item.addLore(new Message("YEARREVIEW_FIGHT_TIME_LOSS", duration(seconds))));
+        return item;
     }
 
     private SWItem killsItem(YearReview review) {
@@ -177,21 +236,42 @@ public class YearReviewCommand extends SWCommand {
         }));
     }
 
-    private SWItem teammatesItem(YearReview review) {
-        List<YearReview.Encounter> teammates = review.topTeammates(TOP_ENTRIES);
-        return listItem(encounterItem("YEARREVIEW_TEAMMATES", teammates), teammates.stream().map(encounter -> new Message("YEARREVIEW_ENTRY", SteamwarUser.byId(encounter.userId()), encounter.together())));
+    private SWItem teammatesItem(List<YearReview.Encounter> teammates) {
+        return listItem(playersItem("YEARREVIEW_TEAMMATES", teammates.stream().map(YearReview.Encounter::userId).toList()), teammates.stream().map(encounter -> new Message("YEARREVIEW_ENTRY", SteamwarUser.byId(encounter.userId()), encounter.together())));
     }
 
-    private SWItem rivalsItem(YearReview review) {
-        List<YearReview.Encounter> rivals = review.topRivals(TOP_ENTRIES);
-        return listItem(encounterItem("YEARREVIEW_RIVALS", rivals), rivals.stream().map(encounter -> new Message("YEARREVIEW_RIVALS_ENTRY", SteamwarUser.byId(encounter.userId()), encounter.against(), encounter.won(), encounter.lost())));
+    private SWItem rivalsItem(List<YearReview.Encounter> rivals) {
+        return listItem(playersItem("YEARREVIEW_RIVALS", rivals.stream().map(YearReview.Encounter::userId).toList()), rivals.stream().map(encounter -> new Message("YEARREVIEW_RIVALS_ENTRY", SteamwarUser.byId(encounter.userId()), encounter.against(), encounter.won(), encounter.lost())));
     }
 
-    private SWItem encounterItem(String title, List<YearReview.Encounter> encounters) {
-        SteamwarUser.batchCache(encounters.stream().map(YearReview.Encounter::userId).collect(Collectors.toSet()));
+    private SWItem visitorsItem(YearReviewActivity activity) {
+        List<YearReviewActivity.Visits> visitors = activity.visitors().stream().limit(TOP_ENTRIES).toList();
+        return listItem(playersItem("YEARREVIEW_VISITORS", visitors.stream().map(YearReviewActivity.Visits::userId).toList()), visitEntries(visitors));
+    }
+
+    private SWItem buildServersItem(YearReviewActivity activity) {
+        List<YearReviewActivity.Visits> visited = activity.visited().stream().limit(TOP_ENTRIES).toList();
+        SteamwarUser.batchCache(visited.stream().map(YearReviewActivity.Visits::userId).collect(Collectors.toSet()));
+
+        SWItem item = new SWItem("BRICKS", new Message("YEARREVIEW_BUILD"))
+                .addLore(new Message("YEARREVIEW_BUILD_OWN", duration(activity.buildTime().own())))
+                .addLore(new Message("YEARREVIEW_BUILD_OTHERS", duration(activity.buildTime().others())));
+        if (!visited.isEmpty()) {
+            item.addLore(new Message("YEARREVIEW_BUILD_VISITED"));
+            visitEntries(visited).forEach(item::addLore);
+        }
+        return item;
+    }
+
+    private Stream<Message> visitEntries(List<YearReviewActivity.Visits> visits) {
+        return visits.stream().map(entry -> new Message("YEARREVIEW_ENTRY", SteamwarUser.byId(entry.userId()), entry.visits()));
+    }
+
+    private SWItem playersItem(String title, List<Integer> userIds) {
+        SteamwarUser.batchCache(new HashSet<>(userIds));
 
         SWItem item = new SWItem("PLAYER_HEAD", new Message(title));
-        if (!encounters.isEmpty()) item.setSkullOwner(SteamwarUser.byId(encounters.getFirst().userId()).getUserName());
+        if (!userIds.isEmpty()) item.setSkullOwner(SteamwarUser.byId(userIds.getFirst()).getUserName());
         return item;
     }
 
@@ -202,9 +282,32 @@ public class YearReviewCommand extends SWCommand {
     }
 
     private SWItem schematicsItem(YearReview review) {
-        return new SWItem("PAPER", new Message("YEARREVIEW_SCHEMATICS"))
+        SWItem item = new SWItem("PAPER", new Message("YEARREVIEW_SCHEMATICS"))
                 .addLore(new Message("YEARREVIEW_SCHEMATICS_CHECKED", review.schematicChecks().checked()))
                 .addLore(new Message("YEARREVIEW_SCHEMATICS_ACCEPTED", review.schematicChecks().accepted()));
+        review.mostAttempts().ifPresent(schematic -> item.addLore(new Message("YEARREVIEW_SCHEMATICS_ATTEMPTS", schematic.name(), schematic.checks())));
+        return item;
+    }
+
+    private SWItem checkerItem(YearReview review) {
+        return new SWItem("SPYGLASS", new Message("YEARREVIEW_CHECKER"))
+                .addLore(new Message("YEARREVIEW_CHECKER_CHECKED", review.checksAsChecker()));
+    }
+
+    private SWItem chatItem(YearReviewActivity.Chat chat) {
+        SWItem item = new SWItem("WRITABLE_BOOK", new Message("YEARREVIEW_CHAT"))
+                .addLore(new Message("YEARREVIEW_CHAT_MESSAGES", chat.messages()))
+                .addLore(new Message("YEARREVIEW_CHAT_GG", chat.ggs()));
+        chat.favouriteWord().ifPresent(word -> item.addLore(new Message("YEARREVIEW_CHAT_WORD", word)));
+        return item;
+    }
+
+    private SWItem commandsItem(YearReviewActivity activity) {
+        SWItem item = new SWItem("COMMAND_BLOCK", new Message("YEARREVIEW_COMMANDS"));
+        activity.commands().stream().findFirst().ifPresent(command -> item.addLore(new Message("YEARREVIEW_COMMANDS_FAVOURITE", command.command(), command.uses())));
+        item.addLore(new Message("YEARREVIEW_COMMANDS_CLICKS", activity.guiClicks()));
+        if (activity.undos() > 0) item.addLore(new Message("YEARREVIEW_COMMANDS_UNDO", activity.undos()));
+        return item;
     }
 
     /**
