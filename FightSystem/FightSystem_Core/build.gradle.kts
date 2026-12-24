@@ -39,4 +39,9 @@ dependencies {
     compileOnly(libs.nms)
     compileOnly(libs.fawe)
     compileOnly(libs.datafixer)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.hamcrest)
+    testImplementation(libs.paperapi)
+    testImplementation(libs.fastutil)
 }

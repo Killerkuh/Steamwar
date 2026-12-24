@@ -33,6 +33,8 @@ import de.steamwar.fightsystem.fight.Fight;
 import de.steamwar.fightsystem.fight.FightTeam;
 import de.steamwar.fightsystem.fight.FightWorld;
 import de.steamwar.fightsystem.fight.FreezeWorld;
+import de.steamwar.fightsystem.highlight.HighlightRecorder;
+import de.steamwar.fightsystem.highlight.HighlightTape;
 import de.steamwar.fightsystem.listener.FightScoreboard;
 import de.steamwar.fightsystem.states.FightState;
 import de.steamwar.fightsystem.utils.FightUI;
@@ -49,6 +51,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import org.bukkit.*;
 import org.bukkit.craftbukkit.CraftWorld;
@@ -64,6 +67,7 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.util.Vector;
 
 import java.io.DataInputStream;
 import java.io.EOFException;
@@ -106,6 +110,7 @@ public class PacketProcessor implements Listener, ReplaySession {
     private final FreezeWorld freezer = new FreezeWorld();
     private final REntityServer entityServer = new REntityServer();
     private final Map<Integer, REntity> entities = new HashMap<>();
+    private final HighlightTape highlights = HighlightRecorder.startTape();
 
     private boolean rotateZ = false;
     private int arenaMinX = Config.ArenaRegion.getMinX();
@@ -324,6 +329,7 @@ public class PacketProcessor implements Listener, ReplaySession {
             REntity entity = entities.get(entityId);
             if (entity != null) {
                 entity.move(locX, locY, locZ, pitch, yaw, headYaw);
+                highlights.move(entityId, locX, locY, locZ);
                 FightSystem.getHullHider().updateREntity(entity);
             }
         });
@@ -335,6 +341,8 @@ public class PacketProcessor implements Listener, ReplaySession {
         execSync(() -> {
             REntity entity = entities.remove(entityId);
             if (entity != null) {
+                highlights.explode(entityId);
+                if (entity instanceof RPlayer player) highlights.casualty(player.getName(), highlights.sideAt(new Vector(entity.getX(), entity.getY(), entity.getZ())));
                 FightSystem.getHullHider().despawnREntity(entity);
                 entity.die();
             }
@@ -358,7 +366,10 @@ public class PacketProcessor implements Listener, ReplaySession {
     private void tntSpawn() throws IOException {
         int entityId = source.readInt();
 
-        execSync(() -> addREntity(entityId, new REntity(entityServer, EntityType.TNT, Config.SpecSpawn)));
+        execSync(() -> {
+            addREntity(entityId, new REntity(entityServer, EntityType.TNT, Config.SpecSpawn));
+            highlights.launch(entityId);
+        });
     }
 
     private void entityVelocity() throws IOException {
@@ -519,6 +530,10 @@ public class PacketProcessor implements Listener, ReplaySession {
             ServerLevel level = ((CraftWorld) Config.world).getHandle();
             BlockPos pos = new BlockPos(x, y, z);
 
+            BlockState previous = level.getBlockState(pos);
+            if (blockData.isAir() && !previous.isAir() && !(previous.getBlock() instanceof LiquidBlock)) {
+                highlights.removeBlock(x, y, z, Block.getId(previous));
+            }
             level.removeBlockEntity(pos);
             level.setBlock(pos, blockData, blockState1);
             level.getChunkSource().blockChanged(pos);
@@ -727,6 +742,7 @@ public class PacketProcessor implements Listener, ReplaySession {
     private void tick() {
         currentTick++;
         execSync(entityServer::tick);
+        execSync(highlights::tick);
 
         if (!source.async() && !skipToSubtitle) {
             tickFinished = true;
