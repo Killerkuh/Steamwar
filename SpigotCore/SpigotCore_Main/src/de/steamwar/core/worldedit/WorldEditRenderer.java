@@ -87,7 +87,7 @@ public class WorldEditRenderer implements Listener {
             b = new Vector(b.getBlockX(), b.getBlockY(), b.getBlockZ());
             drawCuboid(Vector.getMinimum(a, b), Vector.getMaximum(a, b), scheduled, true, player);
         } catch (EmptyClipboardException e) {
-            WorldEditRendererWrapper.impl.hide(player, true, true);
+            WorldEditRendererWrapper.impl.hide(player, true);
         }
     }
 
@@ -99,7 +99,7 @@ public class WorldEditRenderer implements Listener {
                 Region region = regionSelector.getRegion();
                 drawCuboid(WorldEditWrapper.impl.getMinimum(region), WorldEditWrapper.impl.getMaximum(region), scheduled, false, player);
             } catch (IncompleteRegionException e) {
-                WorldEditRendererWrapper.impl.hide(player, false, true);
+                WorldEditRendererWrapper.impl.hide(player, false);
             }
         }
     }
@@ -107,11 +107,9 @@ public class WorldEditRenderer implements Listener {
     private void drawCuboid(Vector min, Vector max, boolean scheduled, boolean clipboard, Player owner) {
         //noinspection deprecation
         if (!WANDS.contains(owner.getItemInHand().getType())) {
-            WorldEditRendererWrapper.impl.hide(owner, true, true);
-            WorldEditRendererWrapper.impl.hide(owner, false, true);
+            WorldEditRendererWrapper.impl.hide(owner, true);
+            WorldEditRendererWrapper.impl.hide(owner, false);
         } else {
-            WorldEditRendererWrapper.impl.hide(owner, true, WorldEditRendererCUIEditor.Type.CLIPBOARD.getMaterial(owner) == Material.BARRIER);
-            WorldEditRendererWrapper.impl.hide(owner, false, WorldEditRendererCUIEditor.Type.SELECTION.getMaterial(owner) == Material.BARRIER);
             WorldEditRendererWrapper.safeDraw(owner, scheduled, clipboard, min, max);
         }
     }

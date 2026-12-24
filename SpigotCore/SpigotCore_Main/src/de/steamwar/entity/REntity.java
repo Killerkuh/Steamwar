@@ -269,7 +269,7 @@ public class REntity {
     private ClientboundAddEntityPacket spawnPacketGenerator() {
         Identifier key = CraftNamespacedKey.toMinecraft(entityType.getKey());
         net.minecraft.world.entity.EntityType<?> entityType = BuiltInRegistries.ENTITY_TYPE.get(key).get().value();
-        return new ClientboundAddEntityPacket(entityId, uuid, x, y, z, pitch, yaw, entityType, objectData, Vec3.ZERO, 0);
+        return new ClientboundAddEntityPacket(entityId, uuid, x, y, z, byteToRot(pitch), byteToRot(yaw), entityType, objectData, Vec3.ZERO, byteToRot(headYaw));
     }
 
     void list(Consumer<Object> packetSink) {
@@ -367,7 +367,7 @@ public class REntity {
     }
 
     private Object getTeleportPacket() {
-        return new ClientboundEntityPositionSyncPacket(entityId, PositionPath.of(new Vec3(x, y, z)), yaw * 360F / 256F, pitch * 360F / 256F, false);
+        return new ClientboundEntityPositionSyncPacket(entityId, PositionPath.of(new Vec3(x, y, z)), byteToRot(yaw), byteToRot(pitch), false);
     }
 
     private Object getMoveLookPacket(double diffX, double diffY, double diffZ, boolean rotEq) {
@@ -411,6 +411,10 @@ public class REntity {
 
     private byte rotToByte(float rot) {
         return (byte) ((int) (rot * 256.0F / 360.0F));
+    }
+
+    protected static float byteToRot(byte rot) {
+        return rot * 360.0F / 256.0F;
     }
 
     private static Optional<Component> formatDisplayName(String displayName) {

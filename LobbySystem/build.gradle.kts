@@ -49,5 +49,6 @@ tasks.register<DevServer>("DevLobby") {
     dependsOn(":KotlinCore:shadowJar")
     dependsOn(":LobbySystem:jar")
     template = "Lobby21"
+    jar = "/jars/paper-26.3.jar"
     worldName = "Lobby"
 }

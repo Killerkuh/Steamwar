@@ -154,24 +154,20 @@ public class CLine extends CEntity {
      */
     private static class LineDisplay extends RBlockDisplay {
 
-        private int minChunkX, maxChunkX, minChunkZ, maxChunkZ;
+        private ChunkSpan span;
 
         private LineDisplay(REntityServer server) {
             super(server, new Location(null, 0, 0, 0));
         }
 
         private void setSpan(Location from, Location to) {
-            minChunkX = Math.floorDiv((int) Math.floor(Math.min(from.getX(), to.getX())), 16);
-            maxChunkX = Math.floorDiv((int) Math.floor(Math.max(from.getX(), to.getX())), 16);
-            minChunkZ = Math.floorDiv((int) Math.floor(Math.min(from.getZ(), to.getZ())), 16);
-            maxChunkZ = Math.floorDiv((int) Math.floor(Math.max(from.getZ(), to.getZ())), 16);
+            span = ChunkSpan.of(from, to);
         }
 
         @Override
         protected boolean canView(Player player, int playerChunkX, int playerChunkZ, int entityChunkX, int entityChunkZ) {
-            int distanceX = Math.max(0, Math.max(minChunkX - playerChunkX, playerChunkX - maxChunkX));
-            int distanceZ = Math.max(0, Math.max(minChunkZ - playerChunkZ, playerChunkZ - maxChunkZ));
-            return inViewDistance(player, Math.max(distanceX, distanceZ));
+            // The super constructor already asks for viewers, before there is a span
+            return span != null && inViewDistance(player, span.distance(playerChunkX, playerChunkZ));
         }
     }
 }
