@@ -36,6 +36,6 @@ dependencies {
     compileOnly(libs.minimessage)
 
     testFixturesApi(libs.minimessage)
-    testFixturesApi(libs.adventurePlain)
     testFixturesApi(libs.junit)
+    testImplementation(libs.adventurePlain)
 }

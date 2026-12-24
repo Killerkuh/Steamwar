@@ -20,15 +20,18 @@
 package de.steamwar.message;
 
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.ComponentIteratorFlag;
+import net.kyori.adventure.text.ComponentIteratorType;
+import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.minimessage.Context;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.tag.Tag;
 import net.kyori.adventure.text.minimessage.tag.resolver.ArgumentQueue;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.EnumSet;
 import java.util.PropertyResourceBundle;
 import java.util.Set;
 import java.util.TreeSet;
@@ -84,7 +87,8 @@ public final class MessageBundleAssertions {
             public Tag resolve(String tag, ArgumentQueue arguments, Context context) {
                 if (!has(tag) || arguments.hasNext()) return null;
                 used.add(tag);
-                return Tag.selfClosingInserting(Component.empty());
+                // Placeholder.styling is closed like a color, the prefix can't be
+                return tag.equals("prefix") ? Tag.selfClosingInserting(Component.empty()) : Tag.styling();
             }
 
             @Override
@@ -97,10 +101,12 @@ public final class MessageBundleAssertions {
         Component message = MiniMessage.builder()
                 .tags(TagResolver.resolver(TagResolver.standard(), MessageBundle.COLORS, recorder))
                 .build()
-                .deserialize(template.replace("\\<", ""));
-        // MiniMessage keeps tags it can't resolve as text
-        assertFalse(name + ": " + key + " contains an unknown or broken tag: " + template,
-                PlainTextComponentSerializer.plainText().serialize(message).contains("<"));
+                .deserialize(template.replace("\\\\", "").replace("\\<", ""));
+        // MiniMessage keeps tags it can't resolve as text, the flags include hover texts
+        for (Component part : message.iterable(ComponentIteratorType.DEPTH_FIRST, EnumSet.allOf(ComponentIteratorFlag.class))) {
+            assertFalse(name + ": " + key + " contains an unknown or broken tag: " + template,
+                    part instanceof TextComponent text && text.content().contains("<"));
+        }
         return used;
     }
 }
