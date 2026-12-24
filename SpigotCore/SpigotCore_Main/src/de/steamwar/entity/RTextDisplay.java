@@ -67,7 +67,7 @@ public class RTextDisplay extends RDisplay {
     @Override
     protected void postSpawn(Consumer<Object> packetSink) {
         super.postSpawn(packetSink);
-        sendPacket(packetSink, this::getText, this::getLineWidth, this::getTextOpacity, this::getTextStatus);
+        sendPacket(packetSink, this::getText, this::getLineWidth, this::getTextOpacity, this::getTextStatus, this::getBackgroundColor);
     }
 
     public void setText(String text) {
@@ -163,7 +163,7 @@ public class RTextDisplay extends RDisplay {
         } else if (alignment == TextDisplay.TextAlignment.LEFT) {
             status |= 0x08;
         } else if (alignment == TextDisplay.TextAlignment.RIGHT) {
-            status |= 0x0F;
+            status |= 0x10;
         }
 
         if (ignoreDefault || status != 0) {

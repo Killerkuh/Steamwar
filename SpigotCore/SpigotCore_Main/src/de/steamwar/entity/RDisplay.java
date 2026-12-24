@@ -129,7 +129,7 @@ public abstract class RDisplay extends REntity {
     private static final EntityDataAccessor<Integer> positionOrRotationInterpolationDurationWatcher = new EntityDataAccessor<>(10, EntityDataSerializers.INT);
 
     private void getInterpolationDuration(boolean ignoreDefault, EntityDataPacketBuilder packetSink) {
-        if (ignoreDefault || interpolationDelay != 0) {
+        if (ignoreDefault || interpolationDuration != 0) {
             packetSink.add(transformationInterpolationDurationWatcher, interpolationDuration);
             packetSink.add(positionOrRotationInterpolationDurationWatcher, interpolationDuration);
         }

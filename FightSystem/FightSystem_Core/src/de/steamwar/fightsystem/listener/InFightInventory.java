@@ -49,7 +49,7 @@ public class InFightInventory implements Listener {
         if (!Fight.fighting(event.getWhoClicked())) return;
 
         InventoryType top = event.getView().getTopInventory().getType();
-        if (top == InventoryType.CRAFTING) return;
+        if (top == InventoryType.CRAFTING || top == InventoryType.BREWING) return;
 
         if ((event.getCursor() != null && !allowed.contains(event.getCursor().getType())) || (event.getCurrentItem() != null && !allowed.contains(event.getCurrentItem().getType()))) {
             event.setCancelled(true); // Deny if transferred item is not TNT
@@ -62,7 +62,8 @@ public class InFightInventory implements Listener {
             return;
         }
 
-        if (event.getInventory().getType() != InventoryType.PLAYER) {
+        InventoryType type = event.getInventory().getType();
+        if (type != InventoryType.PLAYER && type != InventoryType.BREWING) {
             int inventorySize = event.getInventory().getSize();
 
             for (int i : event.getRawSlots()) {

@@ -26,6 +26,7 @@ import de.steamwar.inventory.SWInventory;
 import de.steamwar.inventory.SWItem;
 import de.steamwar.sql.UserConfig;
 import lombok.AllArgsConstructor;
+import lombok.RequiredArgsConstructor;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.block.data.type.Light;
@@ -38,85 +39,151 @@ import org.bukkit.inventory.meta.BlockDataMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 
 import java.util.*;
+import java.util.function.Consumer;
+import java.util.function.Function;
 
 public class WorldEditRendererCUIEditor implements Listener {
 
     @EventHandler
     public void onPlayerQuit(PlayerQuitEvent event) {
         for (Type type : Type.values()) {
-            type.materialCache.remove(event.getPlayer());
-            type.widthCache.remove(event.getPlayer());
+            type.settings.forEach(setting -> setting.cache.remove(event.getPlayer()));
         }
     }
 
     @EventHandler
     public void onCRIUSleep(CRIUSleepEvent event) {
         for (Type type : Type.values()) {
-            type.materialCache.clear();
-            type.widthCache.clear();
+            type.settings.forEach(setting -> setting.cache.clear());
         }
     }
 
 
-    @AllArgsConstructor
     public enum Type {
-        SELECTION("cui_selection_material", "cui_selection_width", Material.PURPLE_CONCRETE, Width.MEDIUM),
-        CLIPBOARD("cui_clipboard_material", "cui_clipboard_width", Material.LIME_CONCRETE, Width.SLIM),
-        CURSOR("cui_cursor_material", "cui_cursor_range", Material.RED_CONCRETE, Width.SLIM),
+        SELECTION("cui_selection", Material.PURPLE_CONCRETE, Width.MEDIUM),
+        CLIPBOARD("cui_clipboard", Material.LIME_CONCRETE, Width.SLIM),
         ;
 
-        private final Map<Player, Material> materialCache = new HashMap<>();
-        private final Map<Player, Width> widthCache = new HashMap<>();
+        private final Setting<Material> material;
+        private final Setting<Width> width;
+        private final Setting<Boolean> lines;
+        private final Setting<Boolean> faces;
+        private final Setting<Opacity> opacity;
+        private final List<Setting<?>> settings;
 
-        private final String configMaterial;
-        private final String configWidth;
-        private final Material defaultMaterial;
-        private final Width defaultWidth;
+        Type(String config, Material defaultMaterial, Width defaultWidth) {
+            material = new Setting<>(config + "_material", player -> defaultMaterial, value -> isLegacyHidden(value) ? defaultMaterial : Material.valueOf(value));
+            width = new Setting<>(config + "_width", player -> defaultWidth, Width::valueOf);
+            lines = new Setting<>(config + "_lines", player -> loadDefaultLines(player, config), Boolean::valueOf);
+            faces = new Setting<>(config + "_faces", player -> false, Boolean::valueOf);
+            opacity = new Setting<>(config + "_opacity", player -> Opacity.LOW, Opacity::valueOf);
+            settings = List.of(material, width, lines, faces, opacity);
+        }
+
+        /**
+         * Hiding used to be done by selecting a barrier as material.
+         */
+        private static boolean isLegacyHidden(String material) {
+            return Material.BARRIER.name().equals(material);
+        }
+
+        /**
+         * Keeps the lines off for players that had hidden them with a barrier, even after they select another material.
+         */
+        private static boolean loadDefaultLines(Player player, String config) {
+            if (!isLegacyHidden(UserConfig.getConfig(player.getUniqueId(), config + "_material"))) return true;
+            UserConfig.updatePlayerConfig(player.getUniqueId(), config + "_lines", Boolean.toString(false));
+            return false;
+        }
 
         public Material getMaterial(Player player) {
-            return materialCache.computeIfAbsent(player, p -> {
-                String material = UserConfig.getConfig(p.getUniqueId(), configMaterial);
-                if (material == null) {
-                    return defaultMaterial;
-                } else {
-                    return Material.valueOf(material);
-                }
-            });
+            return material.get(player);
         }
 
         public void setMaterial(Player player, Material material) {
-            materialCache.put(player, material);
-            UserConfig.updatePlayerConfig(player.getUniqueId(), configMaterial, material.name());
+            this.material.set(player, material);
         }
 
         public Width getWidth(Player player) {
-            return widthCache.computeIfAbsent(player, p -> {
-                String width = UserConfig.getConfig(p.getUniqueId(), configWidth);
-                if (width == null) {
-                    return defaultWidth;
-                } else {
-                    return Width.valueOf(width);
-                }
-            });
+            return width.get(player);
         }
 
         public void setWidth(Player player, Width width) {
-            widthCache.put(player, width);
-            UserConfig.updatePlayerConfig(player.getUniqueId(), configWidth, width.name());
+            this.width.set(player, width);
+        }
+
+        public boolean hasLines(Player player) {
+            return lines.get(player);
+        }
+
+        public void setLines(Player player, boolean lines) {
+            this.lines.set(player, lines);
+        }
+
+        public boolean hasFaces(Player player) {
+            return faces.get(player);
+        }
+
+        public void setFaces(Player player, boolean faces) {
+            this.faces.set(player, faces);
+        }
+
+        public Opacity getOpacity(Player player) {
+            return opacity.get(player);
+        }
+
+        public void setOpacity(Player player, Opacity opacity) {
+            this.opacity.set(player, opacity);
+        }
+    }
+
+    @RequiredArgsConstructor
+    private static class Setting<T> {
+
+        private final Map<Player, T> cache = new HashMap<>();
+
+        private final String config;
+        private final Function<Player, T> defaultValue;
+        private final Function<String, T> parser;
+
+        private T get(Player player) {
+            return cache.computeIfAbsent(player, p -> {
+                String value = UserConfig.getConfig(p.getUniqueId(), config);
+                return value == null ? defaultValue.apply(p) : parser.apply(value);
+            });
+        }
+
+        private void set(Player player, T value) {
+            cache.put(player, value);
+            UserConfig.updatePlayerConfig(player.getUniqueId(), config, value.toString());
+        }
+    }
+
+    @AllArgsConstructor
+    public enum Opacity {
+        MINIMAL(10),
+        LOW(20),
+        MEDIUM(35),
+        HIGH(50),
+        MAXIMAL(75);
+
+        public final int percent;
+
+        public int alpha() {
+            return percent * 255 / 100;
         }
     }
 
     @AllArgsConstructor
     public enum Width {
-        HUGE(15, "WORLDEDIT_CUI_WIDTH_HUGE", 1 / 8f, 40),
-        LARGE(8, "WORLDEDIT_CUI_WIDTH_LARGE", 1 / 16f, 30),
-        MEDIUM(4, "WORLDEDIT_CUI_WIDTH_MEDIUM", 1 / 32f, 20),
-        SLIM(0, "WORLDEDIT_CUI_WIDTH_SLIM", 1 / 64f, 10);
+        HUGE(15, "WORLDEDIT_CUI_WIDTH_HUGE", 1 / 8f),
+        LARGE(8, "WORLDEDIT_CUI_WIDTH_LARGE", 1 / 16f),
+        MEDIUM(4, "WORLDEDIT_CUI_WIDTH_MEDIUM", 1 / 32f),
+        SLIM(0, "WORLDEDIT_CUI_WIDTH_SLIM", 1 / 64f);
 
         public final int lightLevel;
         public final String name;
         public final float width;
-        public final int blocks;
     }
 
     private static Command command = null;
@@ -143,16 +210,15 @@ public class WorldEditRendererCUIEditor implements Listener {
         }
 
         public void cuiEditor(Player player, boolean steamEditWand) {
-            SWInventory inv = new SWInventory(player, 9 * 2, Core.MESSAGE.parse("WORLDEDIT_CUI_TITLE", player));
-            if (SteamEdit.isInitialized() && steamEditWand) {
-                setElement(inv, player, true, 1, "WORLDEDIT_CUI_SELECTION", Type.SELECTION);
-                setElement(inv, player, true, 2, "WORLDEDIT_CUI_CLIPBOARD", Type.CLIPBOARD);
-                setCursor(inv, player, 3, "WORLDEDIT_CUI_CURSOR");
-                inv.setItem(5, new SWItem(Material.PAPER, "WORLDEDIT_CUI_TOOL_COPY").setLore("WORLDEDIT_CUI_TOOL_COPY_LORE").translate(player, Core.MESSAGE).getItemStack(), click -> {
+            boolean tools = SteamEdit.isInitialized() && steamEditWand;
+            SWInventory inv = new SWInventory(player, 9 * (tools ? 3 : 2), Core.MESSAGE.parse("WORLDEDIT_CUI_TITLE", player));
+            setElement(inv, player, steamEditWand, 0, "WORLDEDIT_CUI_SELECTION", Type.SELECTION);
+            setElement(inv, player, steamEditWand, 9, "WORLDEDIT_CUI_CLIPBOARD", Type.CLIPBOARD);
+            if (tools) {
+                inv.setItem(20, new SWItem(Material.PAPER, "WORLDEDIT_CUI_TOOL_COPY").setLore("WORLDEDIT_CUI_TOOL_COPY_LORE").translate(player, Core.MESSAGE).getItemStack(), click -> {
                     player.performCommand("/copy");
                 });
-                inv.setItem(6, new SWItem(Material.STRUCTURE_VOID, "WORLDEDIT_CUI_TOOL_SOON").translate(player, Core.MESSAGE).getItemStack(), click -> {});
-                inv.setItem(7, new SWItem(Material.GRASS_BLOCK, "WORLDEDIT_CUI_TOOL_PASTE").setLore("WORLDEDIT_CUI_TOOL_PASTE_LORE_1", "WORLDEDIT_CUI_TOOL_PASTE_LORE_2", "WORLDEDIT_CUI_TOOL_PASTE_LORE_3").translate(player, Core.MESSAGE).getItemStack(), click -> {
+                inv.setItem(21, new SWItem(Material.GRASS_BLOCK, "WORLDEDIT_CUI_TOOL_PASTE").setLore("WORLDEDIT_CUI_TOOL_PASTE_LORE_1", "WORLDEDIT_CUI_TOOL_PASTE_LORE_2", "WORLDEDIT_CUI_TOOL_PASTE_LORE_3").translate(player, Core.MESSAGE).getItemStack(), click -> {
                     if (click == ClickType.DROP) {
                         player.performCommand("/paste -o");
                     } else if (click == ClickType.SHIFT_LEFT || click == ClickType.SHIFT_RIGHT) {
@@ -161,12 +227,8 @@ public class WorldEditRendererCUIEditor implements Listener {
                         player.performCommand("/paste");
                     }
                 });
-                inv.setItem(14, new SWItem(Material.STRUCTURE_VOID, "WORLDEDIT_CUI_TOOL_SOON").translate(player, Core.MESSAGE).getItemStack(), click -> {});
-                inv.setItem(15, new SWItem(Material.STRUCTURE_VOID, "WORLDEDIT_CUI_TOOL_SOON").translate(player, Core.MESSAGE).getItemStack(), click -> {});
-                inv.setItem(16, new SWItem(Material.STRUCTURE_VOID, "WORLDEDIT_CUI_TOOL_SOON").translate(player, Core.MESSAGE).getItemStack(), click -> {});
-            } else {
-                setElement(inv, player, false, 3, "WORLDEDIT_CUI_SELECTION", Type.SELECTION);
-                setElement(inv, player, false, 5, "WORLDEDIT_CUI_CLIPBOARD", Type.CLIPBOARD);
+                inv.setItem(23, new SWItem(Material.STRUCTURE_VOID, "WORLDEDIT_CUI_TOOL_SOON").translate(player, Core.MESSAGE).getItemStack(), click -> {});
+                inv.setItem(24, new SWItem(Material.STRUCTURE_VOID, "WORLDEDIT_CUI_TOOL_SOON").translate(player, Core.MESSAGE).getItemStack(), click -> {});
             }
             inv.open();
         }
@@ -198,41 +260,46 @@ public class WorldEditRendererCUIEditor implements Listener {
             light.setLevel(width.lightLevel);
             ((BlockDataMeta) itemMeta).setBlockData(light);
             lightItem.setItemMeta(itemMeta);
-            inv.setItem(index + 9, lightItem);
+            inv.setItem(index + 3, lightItem);
+
+            setToggle(inv, player, index + 2, "WORLDEDIT_CUI_LINES_NAME", uiName, type.hasLines(player), lines -> type.setLines(player, lines));
+            setToggle(inv, player, index + 5, "WORLDEDIT_CUI_FACES_NAME", uiName, type.hasFaces(player), faces -> type.setFaces(player, faces));
+            setOpacity(inv, player, index + 6, uiName, type);
         }
 
-        private void setCursor(SWInventory inv, Player player, int index, String uiName) {
-            Material material = Type.CURSOR.getMaterial(player);
-            Width width = Type.CURSOR.getWidth(player);
-
-            inv.setItem(index, new SWItem(material, Core.MESSAGE.parse("WORLDEDIT_CUI_MATERIAL_NAME", player, Core.MESSAGE.parse(uiName, player)), Arrays.asList(Core.MESSAGE.parse("WORLDEDIT_CUI_MATERIAL_CLICK", player)), false, click -> {
-                cuiMaterial(player, true, uiName, Type.CURSOR, material);
+        private void setToggle(SWInventory inv, Player player, int index, String name, String uiName, boolean enabled, Consumer<Boolean> setter) {
+            List<String> lore = List.of(
+                    Core.MESSAGE.parse(enabled ? "WORLDEDIT_CUI_TOGGLE_ON" : "WORLDEDIT_CUI_TOGGLE_OFF", player),
+                    "",
+                    Core.MESSAGE.parse("WORLDEDIT_CUI_WIDTH_CLICK", player)
+            );
+            inv.setItem(index, new SWItem(enabled ? Material.LIME_DYE : Material.GRAY_DYE, Core.MESSAGE.parse(name, player, Core.MESSAGE.parse(uiName, player)), lore, false, click -> {
+                setter.accept(!enabled);
+                setToggle(inv, player, index, name, uiName, !enabled, setter);
             }));
+        }
+
+        private void setOpacity(SWInventory inv, Player player, int index, String uiName, Type type) {
+            Opacity opacity = type.getOpacity(player);
 
             List<String> lore = new ArrayList<>();
             lore.add(Core.MESSAGE.parse("WORLDEDIT_CUI_WIDTH_CLICK", player));
             lore.add("");
-            for (Width value : Width.values()) {
-                if (value == width) {
-                    lore.add(Core.MESSAGE.parse("WORLDEDIT_CUI_WIDTH_LORE_SELECTED", player, Core.MESSAGE.parse(value.name + "_DIST", player)));
-                } else {
-                    lore.add(Core.MESSAGE.parse("WORLDEDIT_CUI_WIDTH_LORE", player, Core.MESSAGE.parse(value.name + "_DIST", player)));
-                }
+            for (Opacity value : Opacity.values()) {
+                lore.add(Core.MESSAGE.parse(value == opacity ? "WORLDEDIT_CUI_WIDTH_LORE_SELECTED" : "WORLDEDIT_CUI_WIDTH_LORE", player, value.percent + "%"));
             }
-            SWItem stickItem = new SWItem(Material.STICK, Core.MESSAGE.parse("WORLDEDIT_CUI_WIDTH_NAME_DIST", player, Core.MESSAGE.parse(uiName, player)), lore, false, click -> {
-                Type.CURSOR.setWidth(player, Width.values()[(width.ordinal() + 1) % Width.values().length]);
-                setCursor(inv, player, index, uiName);
-            }).setCustomModelData(1);
-            inv.setItem(index + 9, stickItem);
+            inv.setItem(index, new SWItem(Material.GLASS, Core.MESSAGE.parse("WORLDEDIT_CUI_OPACITY_NAME", player, Core.MESSAGE.parse(uiName, player)), lore, false, click -> {
+                type.setOpacity(player, Opacity.values()[(opacity.ordinal() + 1) % Opacity.values().length]);
+                setOpacity(inv, player, index, uiName, type);
+            }));
         }
 
-        private final Material[] materials = {Material.WHITE_CONCRETE, Material.LIGHT_GRAY_CONCRETE, Material.GRAY_CONCRETE, Material.BLACK_CONCRETE, Material.BROWN_CONCRETE, Material.RED_CONCRETE, Material.ORANGE_CONCRETE, Material.YELLOW_CONCRETE, Material.LIME_CONCRETE, Material.GREEN_CONCRETE, Material.CYAN_CONCRETE, Material.LIGHT_BLUE_CONCRETE, Material.BLUE_CONCRETE, Material.PURPLE_CONCRETE, Material.MAGENTA_CONCRETE, Material.PINK_CONCRETE, null, Material.BARRIER};
+        private final Material[] materials = {Material.WHITE_CONCRETE, Material.LIGHT_GRAY_CONCRETE, Material.GRAY_CONCRETE, Material.BLACK_CONCRETE, Material.BROWN_CONCRETE, Material.RED_CONCRETE, Material.ORANGE_CONCRETE, Material.YELLOW_CONCRETE, Material.LIME_CONCRETE, Material.GREEN_CONCRETE, Material.CYAN_CONCRETE, Material.LIGHT_BLUE_CONCRETE, Material.BLUE_CONCRETE, Material.PURPLE_CONCRETE, Material.MAGENTA_CONCRETE, Material.PINK_CONCRETE};
 
         private void cuiMaterial(Player player, boolean steamEditWand, String subMenu, Type type, Material currentSelection) {
             SWInventory inv = new SWInventory(player, 9 * 2, Core.MESSAGE.parse("WORLDEDIT_CUI_TITLE_SUBMENU", player, Core.MESSAGE.parse(subMenu, player)));
             for (int i = 0; i < materials.length; i++) {
                 Material material = materials[i];
-                if (material == null) continue;
                 inv.setItem(i, new SWItem(material, "", Collections.emptyList(), material == currentSelection, click -> {
                     type.setMaterial(player, material);
                     cuiEditor(player, steamEditWand);

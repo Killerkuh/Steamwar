@@ -32,6 +32,7 @@ dependencies {
     compileOnly(project(":SpigotCore", "default"))
     compileOnly(project(":KotlinCore", "default"))
     implementation(project(":HiderCore"))
+    implementation(project(":SlopStone"))
 
     compileOnly(libs.axiom)
     compileOnly(libs.authlib)

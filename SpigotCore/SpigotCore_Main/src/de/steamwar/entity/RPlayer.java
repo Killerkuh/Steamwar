@@ -113,12 +113,12 @@ public class RPlayer extends REntity implements RInteractableEntity<RPlayer> {
                 x,
                 y,
                 z,
-                yaw,
-                pitch,
+                byteToRot(pitch),
+                byteToRot(yaw),
                 net.minecraft.world.entity.EntityTypes.PLAYER,
                 0,
                 Vec3.ZERO,
-                headYaw
+                byteToRot(headYaw)
         );
     }
 }

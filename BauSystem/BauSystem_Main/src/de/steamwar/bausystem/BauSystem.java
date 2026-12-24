@@ -74,6 +74,7 @@ public class BauSystem extends JavaPlugin implements Listener {
     private static BauSystem instance;
 
     private SpigotLinker linker;
+    private boolean regionsLoaded = false;
     private final StderrLogger stderrLogger = new StderrLogger();
     private PrintStream originalStderr;
     private PrintStream stderr;
@@ -89,6 +90,7 @@ public class BauSystem extends JavaPlugin implements Listener {
         SWUtils.setBausystem(instance);
 
         RegionSystem.INSTANCE.load();
+        regionsLoaded = true;
 
         SWCommandUtils.addValidator(Player.class, validator(Permission.BUILD));
         SWCommandUtils.addValidator(CommandSender.class, validator(Permission.BUILD));
@@ -157,16 +159,26 @@ public class BauSystem extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
+        // onEnable may have failed part way, so a failing step must not skip the ones after it.
+        if (linker != null) {
+            runDisableStep("unlink", () -> linker.unlink());
+        }
+        if (regionsLoaded) {
+            runDisableStep("save the regions", () -> RegionSystem.INSTANCE.save());
+        }
+        runDisableStep("save the configs", () -> ConfigStore.saveAll());
+        // Later writes must not load classes from the closed plugin class loader
+        if (System.err == stderr) {
+            System.setErr(originalStderr);
+        }
+        stderrLogger.logFinished(true);
+    }
+
+    private void runDisableStep(String step, Runnable runnable) {
         try {
-            linker.unlink();
-            RegionSystem.INSTANCE.save();
-            ConfigStore.saveAll();
-        } finally {
-            // Later writes must not load classes from the closed plugin class loader
-            if (System.err == stderr) {
-                System.setErr(originalStderr);
-            }
-            stderrLogger.logFinished(true);
+            runnable.run();
+        } catch (Exception | LinkageError e) {
+            getLogger().log(Level.SEVERE, "Could not " + step + " while disabling", e);
         }
     }
 
