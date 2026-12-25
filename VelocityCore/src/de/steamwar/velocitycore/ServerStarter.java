@@ -145,6 +145,14 @@ public class ServerStarter {
         return send(player);
     }
 
+    /**
+     * Gamemodes where everyone can join a team do not reserve the teams for the leaders and their invited players then.
+     */
+    public ServerStarter openTeams() {
+        arguments.put("openTeams", "true");
+        return this;
+    }
+
     public ServerStarter check(int schemID) {
         arguments.put("checkSchemID", String.valueOf(schemID));
         return this;

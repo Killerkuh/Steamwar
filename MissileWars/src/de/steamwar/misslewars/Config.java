@@ -108,8 +108,10 @@ public class Config {
         BluePortalZ = blue.getInt("PortalZ");
         BlueSpawn = new Location(Bukkit.getWorlds().get(0), blue.getDouble("SpawnX"), blue.getDouble("SpawnY"), blue.getDouble("SpawnZ"), (float) blue.getDouble("SpawnYaw"), (float) blue.getDouble("SpawnPitch"));
 
-        String blueLeader = System.getProperty("blueLeader", null);
-        String redLeader = System.getProperty("redLeader", null);
+        // Only a challenge reserves the teams for the leaders
+        boolean openTeams = Boolean.getBoolean("openTeams");
+        String blueLeader = openTeams ? null : System.getProperty("blueLeader", null);
+        String redLeader = openTeams ? null : System.getProperty("redLeader", null);
         if (blueLeader != null) BlueLeader = UUID.fromString(blueLeader);
         else BlueLeader = null;
         if (redLeader != null) RedLeader = UUID.fromString(redLeader);

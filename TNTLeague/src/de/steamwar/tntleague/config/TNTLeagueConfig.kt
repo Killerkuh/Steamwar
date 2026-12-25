@@ -38,8 +38,8 @@ data class TNTLeagueConfig(
 
     val prices: Map<Material, Price>,
 
-    val blueLeader: UUID? = System.getProperty("blueLeader")?.let { UUID.fromString(it) },
-    val redLeader: UUID? = System.getProperty("redLeader")?.let { UUID.fromString(it) },
+    val blueLeader: UUID? = loadLeader("blueLeader"),
+    val redLeader: UUID? = loadLeader("redLeader"),
 
     val eventFightId: Int? = System.getProperty("fightID")?.toInt()
 ) {
@@ -91,6 +91,14 @@ data class TNTLeagueConfig(
                     ?: Material.BARRIER
             }
         }
+
+        // Only a challenge reserves the teams for the leaders
+        private fun loadLeader(property: String): UUID? =
+            if (java.lang.Boolean.getBoolean("openTeams")) null
+            else System.getProperty(property)?.let { UUID.fromString(it) }
+
+        fun isChallenge() =
+            config.blueLeader != null || config.redLeader != null
 
         fun isEvent() =
             (config.eventFightId

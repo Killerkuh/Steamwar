@@ -163,9 +163,16 @@ object TNTLeagueGame {
         if (player in blueTeam.members) blueTeam else if (player in redTeam.members) redTeam else null
 
     fun getFreeTeam(player: Player) =
-        if (TNTLeagueConfig.isEvent()) getEventFreeTeam(player) else getNormalFreeTeam(player)
+        if (TNTLeagueConfig.isEvent()) getEventFreeTeam(player)
+        else if (TNTLeagueConfig.isChallenge()) getChallengeFreeTeam(player)
+        else getNormalFreeTeam()
 
-    private fun getNormalFreeTeam(player: Player) =
+    private fun getNormalFreeTeam() =
+        if (state != GameState.LOBBY) null
+        else if (redTeam.members.size < blueTeam.members.size) redTeam
+        else blueTeam
+
+    private fun getChallengeFreeTeam(player: Player) =
         if (blueTeam.leader == null && (TNTLeagueConfig.config.blueLeader == null || player.uniqueId == TNTLeagueConfig.config.blueLeader)) blueTeam
         else if (redTeam.leader == null && TNTLeagueConfig.config.redLeader == null || player.uniqueId == TNTLeagueConfig.config.redLeader) redTeam
         else null

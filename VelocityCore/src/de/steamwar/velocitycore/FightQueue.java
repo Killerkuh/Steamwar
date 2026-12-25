@@ -354,7 +354,12 @@ public class FightQueue {
 
         showTitle(blue, "FIGHT_QUEUE_FOUND_TITLE", new Message("FIGHT_QUEUE_FOUND_SUBTITLE", red, mode.GameName, map));
         showTitle(red, "FIGHT_QUEUE_FOUND_TITLE", new Message("FIGHT_QUEUE_FOUND_SUBTITLE", blue, mode.GameName, map));
-        ChallengeCommand.startDuel(blue, red, mode, map);
+
+        ChallengeCommand.remove(blue);
+        ChallengeCommand.remove(red);
+        new ServerStarter().arena(mode, map).blueLeader(blue).redLeader(red).openTeams().callback(
+                arena -> Chatter.broadcast().system("FIGHT_QUEUE_STARTED", new Message("JOIN_ARENA_HOVER"), ClickEvent.runCommand("/arena " + arena.getServer().getName()), mode.GameName, blue, red)
+        ).start();
     }
 
     private static void announce(FightSearch search, GameModeConfig<String, String> mode, List<FightSearch> otherMaps) {
