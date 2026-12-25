@@ -31,6 +31,8 @@ import org.bukkit.*;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.*;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 
@@ -221,7 +223,7 @@ class Rocket {
 
         Player ejected = pilot;
         remove();
-        if (ejected != null) returnPilot(ejected);
+        if (ejected != null) ejectPilot(ejected);
         spawnParticles(Particle.EXPLOSION_EMITTER, location, 1, 0, 0);
         world.playSound(location, Sound.ENTITY_GENERIC_EXPLODE, 10, 1.2f);
         ultimate.onRocketShotDown(shooter);
@@ -274,24 +276,46 @@ class Rocket {
         });
     }
 
+    /**
+     * Pilots can only jump off before the middle of the arena, otherwise the rocket would be a taxi to the enemy portal.
+     */
     boolean canEject() {
-        return phase == Phase.FLIGHT;
+        return phase == Phase.FLIGHT && isInOwnHalf();
+    }
+
+    private boolean isInOwnHalf() {
+        return FlightMath.isInHalf(location.getZ(), ultimate.getTeam().getPortalZ(), ultimate.getEnemy().getPortalZ());
     }
 
     /**
-     * Called when the pilot left the rocket on their own. They return to their spawn and the rocket keeps its course without them.
+     * Called when the pilot left the rocket on their own. The rocket keeps its course without them.
      */
     void onPilotLeft() {
         Player ejected = pilot;
         pilot = null;
-        if (ejected != null && phase == Phase.FLIGHT && ejected.isOnline()) returnPilot(ejected);
+        if (ejected != null && phase == Phase.FLIGHT && ejected.isOnline()) ejectPilot(ejected);
+    }
+
+    private void ejectPilot(Player ejected) {
+        world.playSound(location, Sound.ENTITY_BREEZE_SHOOT, 3, 1);
+        if (isInOwnHalf()) {
+            launchPilot(ejected);
+        } else {
+            returnPilot(ejected);
+        }
+    }
+
+    private void launchPilot(Player ejected) {
+        Vector velocity = direction.clone().multiply(speed * 0.5).setY(0.9);
+        ejected.addPotionEffect(new PotionEffect(PotionEffectType.SLOW_FALLING, 100, 0));
+        // The player is still being dismounted in this tick
+        Bukkit.getScheduler().runTask(MissileWars.getPlugin(), () -> ejected.setVelocity(velocity));
     }
 
     /**
      * Brings the pilot back to their own spawn. Otherwise they would land next to the enemy portal and could break it by hand.
      */
     private void returnPilot(Player ejected) {
-        world.playSound(location, Sound.ENTITY_BREEZE_SHOOT, 3, 1);
         // The player is still being dismounted in this tick
         Bukkit.getScheduler().runTask(MissileWars.getPlugin(), () -> {
             MWTeam team = ultimate.getTeam();
@@ -333,7 +357,9 @@ class Rocket {
 
     private void sendStatus() {
         int distance = (int) Math.abs(location.getZ() - ultimate.getEnemy().getPortalZ());
-        SWPlayer.of(pilot).using(MissileWars.getMessage()).sendActionBar(phase == Phase.FLIGHT ? "ROCKET_STATUS" : "ROCKET_STATUS_LAUNCH", health, (int) (getFuel() * 100), distance);
+        String status = "ROCKET_STATUS_LAUNCH";
+        if (phase == Phase.FLIGHT) status = canEject() ? "ROCKET_STATUS" : "ROCKET_STATUS_COMMITTED";
+        SWPlayer.of(pilot).using(MissileWars.getMessage()).sendActionBar(status, health, (int) (getFuel() * 100), distance);
     }
 
     private void spawnExhaust(Particle flame) {
