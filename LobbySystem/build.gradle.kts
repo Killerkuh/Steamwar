@@ -36,6 +36,7 @@ dependencies {
 
     compileOnly(libs.nms)
     compileOnly(libs.fawe)
+    compileOnly(libs.authlib)
 }
 
 mixins {

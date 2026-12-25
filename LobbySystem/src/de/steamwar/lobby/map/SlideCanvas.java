@@ -97,6 +97,24 @@ class SlideCanvas {
         text(text, rightX - textWidth(text, scale), y, scale, rgb);
     }
 
+    /**
+     * @param pixels rgb colors of a square image, row by row
+     */
+    void image(int[] pixels, int size, int x, int y, int scale) {
+        for (int i = 0; i < pixels.length; i++) {
+            fill(x + i % size * scale, y + i / size * scale, scale, scale, pixels[i]);
+        }
+    }
+
+    /**
+     * @return the color of the color code at the start of the text, white without one
+     */
+    static int startColor(String text) {
+        if (text.length() < 2 || text.charAt(0) != ChatColor.COLOR_CHAR) return WHITE;
+        int code = COLOR_CODES.indexOf(Character.toLowerCase(text.charAt(1)));
+        return code != -1 ? COLORS[code] : WHITE;
+    }
+
     static int textWidth(String text, int scale) {
         return ChatColor.stripColor(text).chars().map(c -> sprite((char) c).getWidth() + 1).sum() * scale;
     }
