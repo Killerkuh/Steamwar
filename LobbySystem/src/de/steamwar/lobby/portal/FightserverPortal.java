@@ -201,7 +201,7 @@ public class FightserverPortal implements PortalHandler, Comparable<FightserverP
         return order - other.order;
     }
 
-    private boolean fightStateCountdown(String state) {
+    public static boolean fightStateCountdown(String state) {
         switch (state) {
             case "waiting":
             case "PRE_LEADER_SETUP":

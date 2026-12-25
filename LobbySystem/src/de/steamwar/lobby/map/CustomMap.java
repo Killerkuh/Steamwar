@@ -42,79 +42,120 @@ import java.awt.image.BufferedImage;
 import java.awt.image.WritableRaster;
 import java.io.File;
 import java.io.IOException;
-import java.time.LocalDateTime;
-import java.time.Month;
+import java.time.LocalDate;
 import java.util.*;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.List;
+import java.util.function.Supplier;
 
 public class CustomMap implements Listener {
 
     public static void init() {
     }
 
-    private static final CustomMap LEFT = new CustomMap(new File(System.getProperty("user.home") + "/lobbyBanner/left.png"),
+    private static final File BANNERS = new File(System.getProperty("user.home"), "lobbyBanner");
+    private static final int COLUMNS = SlideCanvas.WIDTH / 128;
+    private static final int SLIDE_SECONDS = 15;
+
+    private static final CustomMap LEFT = new CustomMap(leftSlides(),
             new Vector(2346, 48, 1297), new Vector(2345, 48, 1297), new Vector(2344, 48, 1297), new Vector(2343, 48, 1297), new Vector(2342, 48, 1297), new Vector(2341, 48, 1297), new Vector(2340, 48, 1297),
             new Vector(2346, 47, 1297), new Vector(2345, 47, 1297), new Vector(2344, 47, 1297), new Vector(2343, 47, 1297), new Vector(2342, 47, 1297), new Vector(2341, 47, 1297), new Vector(2340, 47, 1297),
             new Vector(2346, 46, 1297), new Vector(2345, 46, 1297), new Vector(2344, 46, 1297), new Vector(2343, 46, 1297), new Vector(2342, 46, 1297), new Vector(2341, 46, 1297), new Vector(2340, 46, 1297),
             new Vector(2346, 45, 1297), new Vector(2345, 45, 1297), new Vector(2344, 45, 1297), new Vector(2343, 45, 1297), new Vector(2342, 45, 1297), new Vector(2341, 45, 1297), new Vector(2340, 45, 1297)
     );
 
-    private static final CustomMap RIGHT = new CustomMap(new File(System.getProperty("user.home") + "/lobbyBanner/right/"),
+    private static final CustomMap RIGHT = new CustomMap(rightSlides(),
             new Vector(2330, 48, 1297), new Vector(2329, 48, 1297), new Vector(2328, 48, 1297), new Vector(2327, 48, 1297), new Vector(2326, 48, 1297), new Vector(2325, 48, 1297), new Vector(2324, 48, 1297),
             new Vector(2330, 47, 1297), new Vector(2329, 47, 1297), new Vector(2328, 47, 1297), new Vector(2327, 47, 1297), new Vector(2326, 47, 1297), new Vector(2325, 47, 1297), new Vector(2324, 47, 1297),
             new Vector(2330, 46, 1297), new Vector(2329, 46, 1297), new Vector(2328, 46, 1297), new Vector(2327, 46, 1297), new Vector(2326, 46, 1297), new Vector(2325, 46, 1297), new Vector(2324, 46, 1297),
             new Vector(2330, 45, 1297), new Vector(2329, 45, 1297), new Vector(2328, 45, 1297), new Vector(2327, 45, 1297), new Vector(2326, 45, 1297), new Vector(2325, 45, 1297), new Vector(2324, 45, 1297)
     );
 
-    private File mapFile;
-    private Map<Vector, Integer> itemFrameIndex = new HashMap<>();
-    private ItemFrame[] itemFrames;
-    private boolean update = true;
+    private final Supplier<List<Slide>> slides;
+    private final Map<Vector, Integer> itemFrameIndex = new HashMap<>();
+    private final boolean[] initialized;
+    private final MapCanvas[] canvases;
 
-    public CustomMap(File mapFileOrDirectory, Vector... itemFrames) {
-        this.mapFile = mapFileOrDirectory;
-        this.itemFrames = new ItemFrame[itemFrames.length];
+    private String currentSlide;
+    private int shownSeconds;
+    private byte[] pixels = new SlideCanvas().pixels();
+
+    public CustomMap(Supplier<List<Slide>> slides, Vector... itemFrames) {
+        this.slides = slides;
+        this.initialized = new boolean[itemFrames.length];
+        this.canvases = new MapCanvas[itemFrames.length];
         for (int i = 0; i < itemFrames.length; i++) {
             itemFrameIndex.put(itemFrames[i], i);
         }
 
-        if (mapFileOrDirectory.isDirectory()) {
-            AtomicReference<Month> lastMonth = new AtomicReference<>(LocalDateTime.now().getMonth());
-            AtomicReference<Long> lastModified = new AtomicReference<>(Long.MAX_VALUE);
-            Bukkit.getScheduler().runTaskTimer(LobbySystem.getInstance(), () -> {
-                long modified = mapFileOrDirectory.lastModified();
-                Month current = LocalDateTime.now().getMonth();
-                if (modified > lastModified.get() || !current.equals(lastMonth.get()) || update) {
-                    lastModified.set(modified);
-                    lastMonth.set(current);
-                    update = false;
-                    this.mapFile = new File(mapFileOrDirectory, current.getValue() + ".png");
-                    update();
-                }
-            }, 200L, 1200L);
-        } else {
-            AtomicReference<Long> lastModified = new AtomicReference<>(Long.MAX_VALUE);
-            Bukkit.getScheduler().runTaskTimer(LobbySystem.getInstance(), () -> {
-                long modified = mapFileOrDirectory.lastModified();
-                if (modified > lastModified.get() || update) {
-                    lastModified.set(modified);
-                    update = false;
-                    update();
-                }
-            }, 200L, 200L);
-        }
+        Bukkit.getScheduler().runTaskTimer(LobbySystem.getInstance(), this::update, 20, 20);
         Bukkit.getPluginManager().registerEvents(this, LobbySystem.getInstance());
     }
 
-    private void update() {
-        System.out.println("Updating Banner: " + mapFile.getName());
-        Bukkit.getScheduler().runTaskAsynchronously(LobbySystem.getInstance(), () -> {
-            try {
-                run();
-            } catch (IOException e) {
-                // Ignore
-            }
+    private static Supplier<List<Slide>> leftSlides() {
+        File directory = new File(BANNERS, "left");
+        ImageSlides images = new ImageSlides(() -> {
+            File[] files = directory.listFiles((dir, name) -> name.toLowerCase().endsWith(".png"));
+            if (files == null) return List.of(new File(BANNERS, "left.png"));
+            return Arrays.stream(files).sorted().toList();
         });
+        FightSlides fights = new FightSlides();
+        BracketSlides brackets = new BracketSlides();
+
+        return () -> {
+            // During an event the tournament tree replaces the images
+            List<Slide> current = new ArrayList<>(brackets.get());
+            if (current.isEmpty()) current.addAll(images.get());
+            current.addAll(fights.get());
+            return current;
+        };
+    }
+
+    private static Supplier<List<Slide>> rightSlides() {
+        return new ImageSlides(() -> List.of(new File(BANNERS, "right/" + LocalDate.now().getMonthValue() + ".png")))::get;
+    }
+
+    private void update() {
+        List<Slide> current = slides.get();
+        if (current.isEmpty()) return;
+
+        int index = current.stream().map(Slide::id).toList().indexOf(currentSlide);
+        shownSeconds++;
+        if (index == -1 || shownSeconds >= SLIDE_SECONDS) {
+            index = (index + 1) % current.size();
+            currentSlide = current.get(index).id();
+            shownSeconds = 0;
+        }
+        show(current.get(index).pixels());
+    }
+
+    private void show(byte[] pixels) {
+        if (this.pixels == pixels) return;
+        this.pixels = pixels;
+
+        // One column of maps per tick, changing all of them at once would take too long
+        for (int i = 0; i < COLUMNS; i++) {
+            int column = i;
+            Bukkit.getScheduler().runTaskLater(LobbySystem.getInstance(), () -> {
+                for (int map = column; map < canvases.length; map += COLUMNS) {
+                    draw(map);
+                }
+            }, column);
+        }
+    }
+
+    /**
+     * The canvas only sends pixels which are different to the players.
+     */
+    private void draw(int map) {
+        MapCanvas canvas = canvases[map];
+        if (canvas == null) return;
+
+        int offset = map / COLUMNS * 128 * SlideCanvas.WIDTH + map % COLUMNS * 128;
+        for (int y = 0; y < 128; y++) {
+            for (int x = 0; x < 128; x++) {
+                canvas.setPixel(x, y, pixels[offset + y * SlideCanvas.WIDTH + x]);
+            }
+        }
     }
 
     @EventHandler
@@ -124,9 +165,9 @@ public class CustomMap implements Listener {
             ItemFrame itemFrame = (ItemFrame) entity;
             Vector vector = itemFrame.getLocation().getBlock().getLocation().toVector();
             if (itemFrameIndex.containsKey(vector)) {
-                if (itemFrames[itemFrameIndex.get(vector)] != null) continue;
-                itemFrames[itemFrameIndex.get(vector)] = itemFrame;
-                update = true;
+                int index = itemFrameIndex.get(vector);
+                if (initialized[index]) continue;
+                initialized[index] = true;
 
                 ItemStack itemStack = new ItemStack(Material.FILLED_MAP, 1);
                 MapMeta mapMeta = (MapMeta) itemStack.getItemMeta();
@@ -139,19 +180,18 @@ public class CustomMap implements Listener {
                 mapView.addRenderer(new MapRenderer() {
                     @Override
                     public void render(MapView map, MapCanvas canvas, Player player) {
-                        for (int x = 0; x < 128; x++) {
-                            for (int y = 0; y < 128; y++) {
-                                canvas.setPixel(x, y, (byte) 32);
-                            }
-                        }
+                        if (canvases[index] != null) return;
+                        canvases[index] = canvas;
+                        draw(index);
                     }
                 });
             }
         }
     }
 
-    private void run() throws IOException {
-        BufferedImage bufferedImage = ImageIO.read(mapFile);
+    static byte[] loadImage(File file) throws IOException {
+        BufferedImage bufferedImage = ImageIO.read(file);
+        if (bufferedImage == null) throw new IOException("Not an image");
 
         Set<Integer>[] patches = new Set[256];
         for (int patch = 0; patch < patches.length; patch++) {
@@ -188,37 +228,14 @@ public class CustomMap implements Listener {
             });
         }
 
-        for (int y = 0; y < bufferedImage.getHeight(); y += 128) {
-            for (int x = 0; x < bufferedImage.getWidth(); x += 128) {
-                ItemFrame itemFrame = itemFrames[y / 128 * 7 + x / 128];
-                if (itemFrame == null) continue;
-                int finalX = x;
-                int finalY = y;
-                Bukkit.getScheduler().runTaskLater(LobbySystem.getInstance(), () -> {
-                    ItemStack itemStack = itemFrame.getItem();
-                    MapMeta mapMeta = (MapMeta) itemStack.getItemMeta();
-                    MapView mapView = mapMeta.getMapView();
-                    new ArrayList<>(mapView.getRenderers()).forEach(mapView::removeRenderer);
-                    mapView.addRenderer(new MapRenderer() {
-                        @Override
-                        public void render(MapView map, MapCanvas canvas, Player player) {
-                            for (int dy = 0; dy < 128; dy++) {
-                                for (int dx = 0; dx < 128; dx++) {
-                                    int ax = dx + finalX;
-                                    int ay = dy + finalY;
-                                    Color color = new Color(bufferedImage.getRGB(ax, ay));
-                                    canvas.setPixel(dx, dy, ColorInit.getColorByte(color.getRed(), color.getGreen(), color.getBlue()));
-                                }
-                            }
-                        }
-                    });
-
-                    mapMeta.setMapView(mapView);
-                    itemStack.setItemMeta(mapMeta);
-                    itemFrame.setItem(itemStack);
-                }, 1);
+        byte[] pixels = new byte[SlideCanvas.WIDTH * SlideCanvas.HEIGHT];
+        for (int y = 0; y < Math.min(bufferedImage.getHeight(), SlideCanvas.HEIGHT); y++) {
+            for (int x = 0; x < Math.min(bufferedImage.getWidth(), SlideCanvas.WIDTH); x++) {
+                Color color = new Color(bufferedImage.getRGB(x, y));
+                pixels[y * SlideCanvas.WIDTH + x] = ColorInit.getColorByte(color.getRed(), color.getGreen(), color.getBlue());
             }
         }
+        return pixels;
     }
 
     private static void floodFill(BufferedImage bufferedImage) {

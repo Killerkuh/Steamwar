@@ -45,6 +45,10 @@ public class Fightserver {
         }
     }
 
+    public static List<FightInfoPacket> getFights() {
+        return servers.values().stream().map(Fightserver::current).toList();
+    }
+
     private static void removeStopped() {
         Instant timeout = Instant.now().minus(5, ChronoUnit.SECONDS);
 
