@@ -22,15 +22,15 @@ package de.steamwar.misslewars.ultimate;
 
 import de.steamwar.core.SWPlayer;
 import de.steamwar.misslewars.Config;
+import de.steamwar.misslewars.FightState;
 import de.steamwar.misslewars.MWTeam;
 import de.steamwar.misslewars.MissileWars;
+import de.steamwar.misslewars.SpawnPlatformCreator;
 import lombok.Getter;
 import org.bukkit.*;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.*;
-import org.bukkit.potion.PotionEffect;
-import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 
@@ -221,7 +221,7 @@ class Rocket {
 
         Player ejected = pilot;
         remove();
-        if (ejected != null) launchPilot(ejected);
+        if (ejected != null) returnPilot(ejected);
         spawnParticles(Particle.EXPLOSION_EMITTER, location, 1, 0, 0);
         world.playSound(location, Sound.ENTITY_GENERIC_EXPLODE, 10, 1.2f);
         ultimate.onRocketShotDown(shooter);
@@ -279,20 +279,30 @@ class Rocket {
     }
 
     /**
-     * Called when the pilot left the rocket on their own. The rocket keeps its course without them.
+     * Called when the pilot left the rocket on their own. They return to their spawn and the rocket keeps its course without them.
      */
     void onPilotLeft() {
         Player ejected = pilot;
         pilot = null;
-        if (ejected != null && phase == Phase.FLIGHT && ejected.isOnline()) launchPilot(ejected);
+        if (ejected != null && phase == Phase.FLIGHT && ejected.isOnline()) returnPilot(ejected);
     }
 
-    private void launchPilot(Player ejected) {
-        Vector velocity = direction.clone().multiply(speed * 0.5).setY(0.9);
-        ejected.addPotionEffect(new PotionEffect(PotionEffectType.SLOW_FALLING, 100, 0));
-        // The player is still being dismounted in this tick
-        Bukkit.getScheduler().runTask(MissileWars.getPlugin(), () -> ejected.setVelocity(velocity));
+    /**
+     * Brings the pilot back to their own spawn. Otherwise they would land next to the enemy portal and could break it by hand.
+     */
+    private void returnPilot(Player ejected) {
         world.playSound(location, Sound.ENTITY_BREEZE_SHOOT, 3, 1);
+        // The player is still being dismounted in this tick
+        Bukkit.getScheduler().runTask(MissileWars.getPlugin(), () -> {
+            MWTeam team = ultimate.getTeam();
+            if (!ejected.isOnline() || ejected.isDead() || !team.hasPlayer(ejected) || MissileWars.getFightState() != FightState.FIGHTING) return;
+
+            ejected.teleport(team.getSpawn());
+            ejected.setVelocity(new Vector());
+            ejected.setFallDistance(0);
+            ejected.playSound(team.getSpawn(), Sound.ENTITY_PLAYER_TELEPORT, 1, 1);
+            new SpawnPlatformCreator(ejected);
+        });
     }
 
     void releasePilot() {
