@@ -358,7 +358,8 @@ public class FightQueue {
 
         ChallengeCommand.remove(blue);
         ChallengeCommand.remove(red);
-        new ServerStarter().arena(mode, map).blueLeader(blue).redLeader(red).openTeams().callback(
+        // Setting both leaders would make it a challenge, which others can only join with an invite
+        new ServerStarter().arena(mode, map).blueLeader(blue).send(red).callback(
                 arena -> Chatter.broadcast().system("FIGHT_QUEUE_STARTED", new Message("JOIN_ARENA_HOVER"), ClickEvent.runCommand("/arena " + arena.getServer().getName()), mode.GameName, blue, red)
         ).start();
     }
