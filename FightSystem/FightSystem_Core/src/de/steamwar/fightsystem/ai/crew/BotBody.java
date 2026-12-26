@@ -189,6 +189,10 @@ class BotBody {
         knowledge.learn(cell.x(), cell.y() + offset, cell.z(), WORLD.get(cell.x(), cell.y() + offset, cell.z()));
     }
 
+    boolean canCut(Stand from, List<Navigator.Step> path) {
+        return real.canCut(from, path);
+    }
+
     /**
      * If the way is blocked, the bot knows about it afterwards.
      */
@@ -197,7 +201,8 @@ class BotBody {
         // Already lifted by the block it placed
         if (from.cell().equals(to.cell())) return Move.MOVED;
 
-        List<Cell> doors = real.opening(from, to.cell());
+        Stand diagonal = real.stand(to.cell());
+        List<Cell> doors = diagonal != null && real.canCut(from, diagonal) ? List.of() : real.opening(from, to.cell());
         if (doors != null && !doors.isEmpty()) {
             Cell door = doors.get(0);
             face(door);

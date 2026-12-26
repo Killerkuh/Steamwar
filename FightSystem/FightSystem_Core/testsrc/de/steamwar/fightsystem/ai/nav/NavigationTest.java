@@ -77,6 +77,51 @@ public class NavigationTest {
         assertEquals(4, path(new World().floor(4, 0, 0), new Cell(0, 0, 0), new Cell(4, 0, 0)).size());
     }
 
+    private static List<Stand> walk(BlockView view, Cell from, Cell to) {
+        Navigator navigator = new Navigator(view);
+        return navigator.cutCorners(navigator.stand(from), path(view, from, to));
+    }
+
+    @Test
+    public void walksDiagonallyThroughTheOpen() {
+        World world = new World().floor(12, 0, 12);
+        assertEquals("Start and one per diagonal", 13, walk(world, new Cell(0, 0, 0), new Cell(12, 0, 12)).size());
+        assertEquals("Straight where it is not diagonal", 13, walk(world, new Cell(0, 0, 0), new Cell(12, 0, 5)).size());
+        assertEquals(5, walk(world, new Cell(0, 0, 0), new Cell(4, 0, 0)).size());
+    }
+
+    @Test
+    public void onlyCutsCornersWithEnoughSpace() {
+        Cell start = new Cell(0, 0, 0);
+        Cell end = new Cell(1, 0, 1);
+        for (Cell corner : List.of(new Cell(1, 0, 0), new Cell(0, 0, 1))) {
+            assertEquals("Wall", 3, walk(new World().floor(1, 0, 1).set(corner.x(), 1, corner.z(), BlockShape.SOLID).set(corner.x(), 2, corner.z(), BlockShape.SOLID), start, end).size());
+            assertEquals("Head", 3, walk(new World().floor(1, 0, 1).set(corner.x(), 2, corner.z(), BlockShape.SOLID), start, end).size());
+            assertEquals("Lava", 3, walk(new World().floor(1, 0, 1).set(corner.x(), 1, corner.z(), LAVA), start, end).size());
+            assertEquals("Over a hole", 2, walk(new World().floor(1, 0, 1).set(corner.x(), 0, corner.z(), BlockShape.EMPTY), start, end).size());
+        }
+        World door = new World().floor(1, 0, 1).set(1, 1, 0, DOOR_WEST).set(1, 2, 0, DOOR_WEST);
+        assertEquals("Closed door", 3, walk(door, start, end).size());
+        World opened = new World().floor(1, 0, 1).set(1, 1, 0, door(true, 1)).set(1, 2, 0, door(true, -1));
+        assertEquals("Open door outside of the corner", 2, walk(opened, start, end).size());
+    }
+
+    @Test
+    public void cutsNoCornersOnLaddersAndWhileBuilding() {
+        World world = new World().floor(1, 0, 1);
+        Navigator navigator = new Navigator(world);
+        Stand start = navigator.stand(new Cell(0, 0, 0));
+        Stand corner = navigator.stand(new Cell(1, 0, 0));
+        Stand end = navigator.stand(new Cell(1, 0, 1));
+        assertTrue(navigator.canCut(start, List.of(new Navigator.Step(corner, false), new Navigator.Step(end, false))));
+        assertFalse(navigator.canCut(start, List.of(new Navigator.Step(corner, true), new Navigator.Step(end, false))));
+        assertFalse(navigator.canCut(start, List.of(new Navigator.Step(corner, false), new Navigator.Step(end, true))));
+        assertFalse(navigator.canCut(start, List.of(new Navigator.Step(corner, false))));
+
+        world.set(1, 1, 1, LADDER);
+        assertFalse(navigator.canCut(start, navigator.stand(new Cell(1, 1, 1))));
+    }
+
     @Test
     public void emptyPathWhenAlreadyThere() {
         assertTrue(path(new World().floor(1, 0, 0), new Cell(0, 0, 0), new Cell(0, 0, 0)).isEmpty());

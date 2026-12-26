@@ -19,7 +19,6 @@
 
 package de.steamwar.fightsystem.ai.nav;
 
-import lombok.AllArgsConstructor;
 import lombok.RequiredArgsConstructor;
 import org.bukkit.block.BlockFace;
 
@@ -111,6 +110,55 @@ public class Navigator {
                 && isFree(b, to.feet(), top)
                 && isCrossable(a, side, bottom, top)
                 && isCrossable(b, side.getOppositeFace(), bottom, top);
+    }
+
+    /**
+     * The body touches both blocks next to the corner, but only stands on the start and the end.
+     *
+     * @return whether the bot can walk to the diagonally adjacent stand, only without climbing
+     */
+    public boolean canCut(Stand from, Stand to) {
+        Cell a = from.cell();
+        Cell b = to.cell();
+        if (Math.abs(a.x() - b.x()) != 1 || Math.abs(a.z() - b.z()) != 1) return false;
+        if (Math.abs(from.feet() - to.feet()) > MAX_CLIMB || view.get(a).climbable() || view.get(b).climbable()) return false;
+
+        double bottom = Math.max(from.feet(), to.feet());
+        double top = bottom + Stand.BODY_HEIGHT;
+        return isFree(a, from.feet(), top) && isFree(b, to.feet(), top)
+                && isPassable(a, new Cell(a.x(), a.y(), b.z()), b, bottom, top)
+                && isPassable(a, new Cell(b.x(), a.y(), a.z()), b, bottom, top);
+    }
+
+    private boolean isPassable(Cell from, Cell corner, Cell to, double bottom, double top) {
+        return isFree(corner, bottom, top) && isOpen(from, corner, bottom, top) && isOpen(corner, to, bottom, top);
+    }
+
+    private boolean isOpen(Cell from, Cell to, double bottom, double top) {
+        BlockFace side = SIDES.stream().filter(next -> from.x() + next.getModX() == to.x() && from.z() + next.getModZ() == to.z()).findFirst().orElseThrow();
+        return isCrossable(from, side, bottom, top) && isCrossable(to, side.getOppositeFace(), bottom, top);
+    }
+
+    /**
+     * @return whether the bot can walk diagonally to the second step of the way instead of going around the corner
+     */
+    public boolean canCut(Stand from, List<Step> path) {
+        if (path.size() < 2 || path.get(0).build() || path.get(1).build()) return false;
+
+        Stand to = stand(path.get(1).stand().cell());
+        return to != null && canCut(from, to);
+    }
+
+    /**
+     * @return where the bot really walks if it follows the path, including the start
+     */
+    public List<Stand> cutCorners(Stand from, List<Step> path) {
+        List<Stand> way = new ArrayList<>(List.of(from));
+        for (int i = 0; i < path.size(); i++) {
+            if (canCut(way.getLast(), path.subList(i, path.size()))) i++;
+            way.add(path.get(i).stand());
+        }
+        return way;
     }
 
     public boolean canStep(Stand from, Cell to) {
@@ -250,7 +298,9 @@ public class Navigator {
      * @param visited gets everywhere the bot can go if there is no way, should be empty
      */
     public Route find(Stand start, Cell target, int blocks, Predicate<Stand> goal, Set<Cell> visited) {
-        PriorityQueue<Node> open = new PriorityQueue<>(Comparator.comparingInt(node -> node.cost + distance(node.stand.cell(), target)));
+        // Of several shortest ways the one with the most corners, because bots walk diagonally there
+        PriorityQueue<Node> open = new PriorityQueue<>(Comparator.<Node>comparingInt(node -> node.cost + distance(node.stand.cell(), target))
+                .thenComparingInt(node -> -node.corners));
         open.add(new Node(start, null, false, 0, 0));
 
         while (!open.isEmpty() && (blocks == 0 || visited.size() < MAX_BUILD_VISITS)) {
@@ -359,7 +409,6 @@ public class Navigator {
     public record Route(List<Step> steps, int cost) {
     }
 
-    @AllArgsConstructor
     private static class Node {
 
         private final Stand stand;
@@ -367,6 +416,23 @@ public class Navigator {
         private final boolean build;
         private final int cost;
         private final int blocks;
+        private final int corners;
+
+        private Node(Stand stand, Node previous, boolean build, int cost, int blocks) {
+            this.stand = stand;
+            this.previous = previous;
+            this.build = build;
+            this.cost = cost;
+            this.blocks = blocks;
+            this.corners = previous == null ? 0 : previous.corners + (isCorner() ? 1 : 0);
+        }
+
+        private boolean isCorner() {
+            if (previous.previous == null) return false;
+
+            Cell first = previous.previous.stand.cell();
+            return first.x() != stand.cell().x() && first.z() != stand.cell().z();
+        }
 
         private List<Step> steps() {
             LinkedList<Step> steps = new LinkedList<>();

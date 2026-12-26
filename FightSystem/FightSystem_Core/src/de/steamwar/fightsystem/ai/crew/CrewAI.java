@@ -534,7 +534,7 @@ public class CrewAI extends AI {
             if (path == null) path = findPath(stand, goal -> notBelow.test(goal) && BotBody.distance(goal.feetCell(), ignited) >= distance);
             if (path == null || path.isEmpty()) return Action.Outcome.FAILED;
         }
-        return follow(body.step(stand, path.getFirst()));
+        return follow(stand);
     }
 
     private void fled(Task task, Action.Outcome outcome, long now) {
@@ -950,7 +950,18 @@ public class CrewAI extends AI {
             }
         }
 
-        return follow(body.step(from, path.get(0)));
+        return follow(from);
+    }
+
+    private Action.Outcome follow(Stand from) {
+        boolean diagonal = body.canCut(from, path);
+        if (diagonal) path.removeFirst();
+
+        BotBody.Move move = body.step(from, path.getFirst());
+        Action.Outcome outcome = follow(move);
+        // Not faster than on a straight way
+        if (diagonal && move == BotBody.Move.MOVED) cooldown = (int) Math.round(difficulty.stepTicks * Math.sqrt(2)) - 1;
+        return outcome;
     }
 
     private Action.Outcome follow(BotBody.Move move) {

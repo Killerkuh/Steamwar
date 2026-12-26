@@ -326,6 +326,9 @@ All bots play by the same rules and know equally little. The difficulty only cha
 | Insane | 6 ticks | 6.7 blocks/s | 96 directions |
 | Perfectionist | tick, which no player can do | 6.7 blocks/s | 128 directions |
 
+Where the way bends, bots walk diagonally if there is enough space on both sides of the corner. They are not faster than on a
+straight way. At walls, doors, ladders and in water they go around the corner.
+
 Bots leave after the fight. For another round they have to be added again.
 
 ### Before the fight
