@@ -21,6 +21,8 @@ package de.steamwar.fightsystem.ai;
 
 import de.steamwar.fightsystem.ArenaMode;
 import de.steamwar.fightsystem.Config;
+import de.steamwar.fightsystem.ai.crew.CrewAI;
+import de.steamwar.fightsystem.ai.crew.Difficulty;
 import de.steamwar.fightsystem.fight.FightTeam;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -29,21 +31,28 @@ import org.bukkit.Material;
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.BooleanSupplier;
-import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @AllArgsConstructor
 public class AIManager {
-    private static final List<AIManager> AIs = Arrays.asList(
-            new AIManager("DummyAI", DummyAI::new, Material.STONE, () -> ArenaMode.Test.contains(Config.mode))
-    );
+    private static final List<AIManager> AIs = Stream.concat(
+            Stream.of(new AIManager("DummyAI", AIManager::joinDummy, Material.STONE, () -> ArenaMode.Test.contains(Config.mode))),
+            Arrays.stream(Difficulty.values()).map(difficulty -> new AIManager(difficulty.displayName, team -> CrewAI.join(team, difficulty), difficulty.icon, () -> ArenaMode.Restartable.contains(Config.mode) && CrewAI.isAvailable()))
+    ).toList();
+
+    private static boolean joinDummy(FightTeam team) {
+        new DummyAI(team);
+        return true;
+    }
 
     public static List<AIManager> availableAIs() {
         return AIs.stream().filter(manager -> manager.available.getAsBoolean()).collect(Collectors.toList());
     }
 
     private final String name;
-    private final Function<FightTeam, AI> constructor;
+    private final Predicate<FightTeam> join;
     @Getter
     private final Material icon;
     private final BooleanSupplier available;
@@ -52,7 +61,10 @@ public class AIManager {
         return name;
     }
 
-    public void join(FightTeam team) {
-        constructor.apply(team);
+    /**
+     * @return whether another AI could join
+     */
+    public boolean join(FightTeam team) {
+        return available.getAsBoolean() && join.test(team);
     }
 }

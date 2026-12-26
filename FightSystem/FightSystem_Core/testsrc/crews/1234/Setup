@@ -1,0 +1,8 @@
+# Test machine
+REVISION 3
+BOTS 2
+CHEST 4,2,9
+
+TRIGGER 2,2,2
+WAIT 40
+CHANGE 3,3,3 powered=true

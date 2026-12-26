@@ -27,6 +27,7 @@ import com.sk89q.worldedit.math.transform.AffineTransform;
 import de.steamwar.fightsystem.ArenaMode;
 import de.steamwar.fightsystem.Config;
 import de.steamwar.fightsystem.FightSystem;
+import de.steamwar.fightsystem.ai.nav.Cell;
 import de.steamwar.fightsystem.record.GlobalRecorder;
 import de.steamwar.fightsystem.states.FightState;
 import de.steamwar.fightsystem.states.StateDependent;
@@ -50,6 +51,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
+import java.util.function.UnaryOperator;
 import java.util.logging.Level;
 
 public class FightSchematic extends StateDependent {
@@ -236,6 +238,17 @@ public class FightSchematic extends StateDependent {
                 Config.GameModeConfig.Arena.WaterDepth != 0 ? Config.GameModeConfig.Arena.WaterDepth - WorldeditWrapper.impl.getWaterDepth(clipboard) : 0,
                 Config.GameModeConfig.Schematic.PasteAligned && Config.BlueToRedZ != 0 ? region.getSizeZ() / 2.0 - dims.getBlockZ() : -dims.getBlockZ() / 2.0
         ).add(new Vector(usedRotate ? 1 : 0, 0, usedRotate ? 1 : 0));
+    }
+
+    /**
+     * @return converts positions relative to the schematic to where it was pasted
+     */
+    public UnaryOperator<Cell> getTransform() {
+        BlockVector3 origin = WorldeditWrapper.impl.computePasteOrigin(clipboard, pasteLocation(), pasteOffset(), pasteTransform());
+        BlockVector3 corner = clipboard.getMinimumPoint().subtract(clipboard.getOrigin());
+        int sign = usedRotate ? -1 : 1;
+        Cell pasted = new Cell(origin.x() + sign * corner.x(), origin.y() + corner.y(), origin.z() + sign * corner.z());
+        return cell -> cell.pasted(pasted, usedRotate);
     }
 
     private AffineTransform pasteTransform() {

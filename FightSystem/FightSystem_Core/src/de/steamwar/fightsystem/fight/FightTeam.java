@@ -24,6 +24,7 @@ import de.steamwar.fightsystem.ArenaMode;
 import de.steamwar.fightsystem.Config;
 import de.steamwar.fightsystem.FightSystem;
 import de.steamwar.fightsystem.ai.AIManager;
+import de.steamwar.fightsystem.ai.crew.CrewAI;
 import de.steamwar.fightsystem.commands.GUI;
 import de.steamwar.fightsystem.countdown.Countdown;
 import de.steamwar.fightsystem.events.TeamLeaveEvent;
@@ -214,6 +215,7 @@ public class FightTeam {
         skip = false;
         ready = false;
         schematic.reset();
+        CrewAI.disband(this);
 
         Set<UUID> playerSet = new HashSet<>(players.keySet());
         playerSet.removeIf(uuid -> {
@@ -375,7 +377,8 @@ public class FightTeam {
             FightUI.addSubtitle("UI_LEADER_JOINS", prefix, leader.getEntity().getName());
         }
 
-        publicsOnly = SchematicNode.getAllAccessibleSchematicsOfType(leader.getUser().getId(), Config.GameModeConfig.Schematic.Type.toDB()).isEmpty();
+        // Bots own no schematics, that must not restrict their opponent
+        publicsOnly = !leader.isBot() && SchematicNode.getAllAccessibleSchematicsOfType(leader.getUser().getId(), Config.GameModeConfig.Schematic.Type.toDB()).isEmpty();
 
         if (!Config.GameModeConfig.Kits.PersonalKits) {
             leader.setKit(Kit.getKitByName(Config.GameModeConfig.Kits.LeaderDefault));

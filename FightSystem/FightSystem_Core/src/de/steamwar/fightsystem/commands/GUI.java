@@ -23,6 +23,7 @@ import de.steamwar.fightsystem.ArenaMode;
 import de.steamwar.fightsystem.Config;
 import de.steamwar.fightsystem.FightSystem;
 import de.steamwar.fightsystem.ai.AIManager;
+import de.steamwar.fightsystem.ai.crew.CrewAI;
 import de.steamwar.fightsystem.fight.*;
 import de.steamwar.fightsystem.fight.Fight;
 import de.steamwar.fightsystem.fight.FightPlayer;
@@ -103,10 +104,13 @@ public class GUI {
                 AIManager.availableAIs().stream().map(manager -> new SWListInv.SWListEntry<>(new SWItem(manager.getIcon(), manager.name()), manager)).collect(Collectors.toList()),
                 (click, manager) -> {
                     FightTeam team = Fight.getPlayerTeam(p);
-                    if (FightState.PreLeaderSetup.contains(FightState.getFightState())) {
-                        manager.join(Fight.getOpposite(team));
-                    } else {
+                    FightTeam opponent = Fight.getOpposite(team);
+                    // If the opponent is a crew of bots, another one is added to it
+                    boolean crew = CrewAI.leads(opponent);
+                    if (!crew && !FightState.PreLeaderSetup.contains(FightState.getFightState())) {
                         JoinRequest.forAI(manager, team);
+                    } else if ((crew && !CrewAI.hasSpace(opponent)) || !manager.join(opponent)) {
+                        msg.sendPrefixless("ADD_AI_FULL", p, ChatMessageType.ACTION_BAR);
                     }
                     p.closeInventory();
                 }

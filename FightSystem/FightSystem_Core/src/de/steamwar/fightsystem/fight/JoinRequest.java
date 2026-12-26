@@ -137,7 +137,9 @@ public class JoinRequest {
 
         if (waitOnApproval.isEmpty()) {
             enquirer.ifPlayer(team::addMember);
-            enquirer.ifAI(manager -> manager.join(team));
+            enquirer.ifAI(manager -> {
+                if (!manager.join(team)) team.broadcast("ADD_AI_FULL");
+            });
             close();
         }
     }

@@ -80,6 +80,9 @@ public class FightStatistics {
     }
 
     private void disable() {
+        // Fights against bots would falsify the statistics
+        if (Fight.teams().stream().flatMap(team -> team.getPlayers().stream()).anyMatch(FightPlayer::isBot)) return;
+
         FightTeam winner = FightSystem.getLastWinner();
         String windescription = FightSystem.getLastWinreason();
         String gameMode = Config.GameModeConfig.Schematic.Type.toDB();

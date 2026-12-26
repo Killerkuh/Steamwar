@@ -111,6 +111,10 @@ public class FightPlayer {
         }
     }
 
+    public boolean isBot() {
+        return !(entity instanceof Player);
+    }
+
     public boolean isLiving() {
         return !this.isOut;
     }
