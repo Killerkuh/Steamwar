@@ -962,6 +962,30 @@ public class CrewWorkTest {
     }
 
     @Test
+    public void onlyLeavesCannonsWithoutTnt() {
+        StationRun cannon = station(shot("1,0,0 2,0,0"));
+        Gunners<String> gunners = new Gunners<>(List.of(cannon), new Random(1));
+        Task task = claim(cannon, 0, true);
+        gunners.assign("bot", cannon);
+        gunners.arrived("bot");
+        cannon.putBack(task);
+        assertTrue(gunners.isNeeded("bot"));
+        assertTrue("Nothing is loaded yet", gunners.leaveUnloaded("bot"));
+        assertFalse(cannon.inProgress());
+
+        task = claim(cannon, 1, true);
+        gunners.assign("bot", cannon);
+        gunners.arrived("bot");
+        cannon.report(task, Action.Outcome.DONE, 1);
+        assertFalse("Cannon left loaded", gunners.leaveUnloaded("bot"));
+        assertTrue(cannon.inProgress());
+        gunners.assign("other", cannon);
+        gunners.arrived("other");
+        assertTrue("The other one finishes it", gunners.leaveUnloaded("bot"));
+        assertTrue(cannon.inProgress());
+    }
+
+    @Test
     public void abandonedCannonIsFinishedFirst() {
         StationRun begun = station(shot("2,0,0"));
         Gunners<String> gunners = new Gunners<>(List.of(station(shot("1,0,0")), begun, station(shot("3,0,0"))), new Random(1));
@@ -1293,6 +1317,14 @@ public class CrewWorkTest {
             gunners.assign("bot", current);
             assertEquals(List.of(urgent, near, far, current), gunners.order("bot", 0, Cell::x));
         }
+    }
+
+    @Test
+    public void knowsWhichCannonsAreNextToIgnitedTnt() {
+        StationRun cannon = station(job(placeTnt("10,0,0"), interact("20,1,0")));
+        assertTrue("In between", cannon.isNear(Set.of(new Cell(15, 5, 0)), 13));
+        assertTrue("Any of it", cannon.isNear(Set.of(new Cell(-50, 0, 0), new Cell(32, 1, 0)), 13));
+        assertFalse(cannon.isNear(Set.of(new Cell(33, 1, 0), new Cell(-3, 0, 0)), 13));
     }
 
     /** Loads and fires three TNT, and looks for them afterwards */

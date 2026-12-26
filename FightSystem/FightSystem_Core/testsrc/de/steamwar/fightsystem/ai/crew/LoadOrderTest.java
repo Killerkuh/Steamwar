@@ -351,6 +351,27 @@ public class LoadOrderTest {
         }
     }
 
+    private static List<Navigator.Step> walk(int from, int to) {
+        return IntStream.rangeClosed(1, Math.abs(to - from))
+                .mapToObj(i -> new Navigator.Step(new Stand(new Cell(from + i * Integer.signum(to - from), 0, 0), 1), false))
+                .toList();
+    }
+
+    @Test
+    public void goesToTheNextCannonOnlyAwayFromIgnitedTnt() {
+        Set<Cell> ignited = Set.of(new Cell(0, 1, 0));
+        Cell next = new Cell(2, 1, 0);
+        assertTrue(BotBody.leadsAway(next, walk(2, 20), ignited, 20, 13));
+        assertTrue("Still in time past the TNT", BotBody.leadsAway(next, walk(2, -20), ignited, 20, 13));
+        assertFalse("Too slow", BotBody.leadsAway(next, walk(2, 20), ignited, 5, 13));
+        assertFalse("Not far enough", BotBody.leadsAway(next, walk(2, 10), ignited, 20, 13));
+
+        Cell safe = new Cell(15, 1, 0);
+        assertTrue(BotBody.leadsAway(safe, walk(15, 20), ignited, 20, 13));
+        assertTrue("May pass where it does not hurt", BotBody.leadsAway(new Cell(10, 1, 0), walk(10, 20), ignited, 0, 13));
+        assertFalse("Never back to it", BotBody.leadsAway(safe, walk(15, -20), ignited, 100, 13));
+    }
+
     @Test
     public void nobodyStaysInTheCannon() {
         // Two chambers with an aisle in between, like in an ISS

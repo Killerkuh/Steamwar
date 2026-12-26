@@ -399,7 +399,7 @@ public class Crew {
      */
     private Task refill(CrewAI bot, long now) {
         Task refill = chests.stream()
-                .filter(chest -> now >= emptyChests.getOrDefault(chest, 0L))
+                .filter(chest -> now >= emptyChests.getOrDefault(chest, 0L) && bot.isSafe(chest))
                 .min(Comparator.<Cell>comparingInt(bot::way).thenComparingDouble(chest -> chest.distanceSquared(bot.getCell())))
                 .map(chest -> new Task(this::refilled, new Action(Action.Kind.TAKE_TNT, chest), 0))
                 .orElse(null);
@@ -488,7 +488,7 @@ public class Crew {
         return bot.canTouch(place) || bot.isWorthTheWay(place, station.getRemaining() / others);
     }
 
-    private boolean isWorkingAt(CrewAI bot, StationRun station) {
+    boolean isWorkingAt(CrewAI bot, StationRun station) {
         return gunners.own(bot) == station && gunners.isPresent(bot);
     }
 
@@ -575,6 +575,14 @@ public class Crew {
         station.release(task);
         if (gunners.leave(bot)) station.abandon();
         return true;
+    }
+
+    /**
+     * @return whether the bot next to ignited TNT may go on with something else. It always may if its own station is far away
+     */
+    boolean mayMoveOn(CrewAI bot, long now) {
+        StationRun own = gunners.own(bot);
+        return own == null || bot.mayReach(own, now) || gunners.leaveUnloaded(bot);
     }
 
     /**

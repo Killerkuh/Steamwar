@@ -82,6 +82,13 @@ public record Cell(int x, int y, int z) {
         );
     }
 
+    /**
+     * @return the cell of the box which is the closest to this one
+     */
+    public Cell nearestIn(Cell lowest, Cell highest) {
+        return new Cell(Math.clamp(x, lowest.x, highest.x), Math.clamp(y, lowest.y, highest.y), Math.clamp(z, lowest.z, highest.z));
+    }
+
     public double distanceSquared(Cell other) {
         double dx = (double) x - other.x;
         double dy = (double) y - other.y;

@@ -181,6 +181,20 @@ class Gunners<B> {
     }
 
     /**
+     * The bot cannot work at its station at the moment, and only leaves it if nothing is left loaded there.
+     *
+     * @return whether the bot may go to another station
+     */
+    boolean leaveUnloaded(B bot) {
+        if (!isNeeded(bot)) return true;
+
+        StationRun own = own(bot);
+        if (!own.getLoaded().isEmpty() || own.isTriggeredAgain()) return false;
+        if (leave(bot)) own.abandon();
+        return true;
+    }
+
+    /**
      * The bot goes somewhere else for a moment.
      */
     public void left(B bot) {

@@ -414,8 +414,14 @@ recorded flight are always used. If a cannon has no other mode at the moment, it
 
 ### After the shot
 
-Bots run away from ignited TNT they see and only go on when it is gone. It hurts up to 8 blocks away, and they want to be at
-least 13 blocks away because it gets pushed around. If there is no way to such a place, 9 blocks have to be enough, then a
+Bots get away from ignited TNT they see. It hurts up to 8 blocks away, and they want to be at least 13 blocks away because it
+gets pushed around.
+
+If another cannon which needs something is at least that far away, they go on there at once instead of waiting for the
+explosion. The way there has to lead them out of the blast before the TNT explodes, and must not come back into it. The same
+goes for the way to a TNT chest. A bot which is the only one at a cannon with TNT in it does not leave it for another one.
+
+Otherwise they run to a safe place and wait there until the TNT is gone, or until there is something to do elsewhere. If there is no way to such a place, 9 blocks have to be enough, then a
 place behind something, and otherwise they at least get further away. A bot which has to trigger the same cannon again first
 stays until about two seconds before the TNT explodes. TNT behind a wall does not hurt anybody, so they ignore it.
 

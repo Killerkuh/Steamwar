@@ -82,6 +82,12 @@ public class StationRun implements Task.Source {
     @Getter(lazy = true)
     private final Set<Cell> used = actions().flatMap(Action::cells).collect(Collectors.toSet());
 
+    /** Corners of the box around everything the bots place or click for any mode */
+    @Getter(value = AccessLevel.PRIVATE, lazy = true)
+    private final Cell lowest = touched().reduce((a, b) -> new Cell(Math.min(a.x(), b.x()), Math.min(a.y(), b.y()), Math.min(a.z(), b.z()))).orElseThrow();
+    @Getter(value = AccessLevel.PRIVATE, lazy = true)
+    private final Cell highest = touched().reduce((a, b) -> new Cell(Math.max(a.x(), b.x()), Math.max(a.y(), b.y()), Math.max(a.z(), b.z()))).orElseThrow();
+
     @Getter(value = AccessLevel.PRIVATE, lazy = true)
     private final Set<Cell> triggers = jobs.stream().flatMap(job -> job.cells(Action.Kind.TRIGGER).stream()).collect(Collectors.toSet());
 
@@ -197,6 +203,11 @@ public class StationRun implements Task.Source {
      */
     public Stream<Action> actions() {
         return jobs.stream().flatMap(job -> Stream.concat(job.actions(), job.cleanup().actions()));
+    }
+
+    private Stream<Cell> touched() {
+        List<Action> touching = actions().filter(action -> !action.isLook()).toList();
+        return (touching.isEmpty() ? actions() : touching.stream()).map(Action::cell);
     }
 
     /**
@@ -1139,6 +1150,13 @@ public class StationRun implements Task.Source {
         if (job == null || !hasTntUpTo(step - 1)) return List.of();
         if (step + 1 < steps.size() && !contains(Action.Kind.TRIGGER, steps.subList(step, step + 1))) return List.of();
         return job.cells(Action.Kind.PLACE_TNT);
+    }
+
+    /**
+     * @return whether any mode of the cannon has something to do in the range of the ignited TNT
+     */
+    public boolean isNear(Collection<Cell> ignited, double range) {
+        return ignited.stream().anyMatch(tnt -> tnt.distanceSquared(tnt.nearestIn(getLowest(), getHighest())) < range * range);
     }
 
     private boolean hasTntUpTo(int step) {

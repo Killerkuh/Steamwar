@@ -97,6 +97,8 @@ public class CrewAI extends AI {
     private static final int MAX_THREAT_DISTANCE = 16;
     /** The explosions push the rest of the TNT around, so the bots want to be further away than it hurts */
     private static final double SAFE_DISTANCE = 13;
+    /** How long a bot next to ignited TNT may look for the way to its next cannon before it just runs away */
+    private static final int DEPARTURE_TICKS = 10;
     /** Better than nothing if there is no safe place */
     private static final int FLEE_DISTANCE = 3;
     /** Somebody who only walks past does not have to make way */
@@ -197,9 +199,14 @@ public class CrewAI extends AI {
     private double height = NO_HEIGHT;
     /** Where others want to place something while the bot steps aside, empty if it only has to leave the cannons */
     private Set<Cell> keepFree = Set.of();
-    /** Ignited TNT the bot has seen and runs away from */
+    /** Ignited TNT the bot has seen and stays away from */
     private final Set<TNTPrimed> threats = new HashSet<>();
+    /** Where the bot was when it noticed that TNT */
+    private Cell startled;
     private long nextFlee = 0;
+    /** Until when the bot looks for the way to a cannon away from that TNT, and when to try that again if there was none */
+    private long departure = 0;
+    private long nextDeparture = 0;
     /** How many kinds of safe places there are no way to */
     private int refuge;
     private int preparations;
@@ -310,7 +317,14 @@ public class CrewAI extends AI {
     }
 
     boolean mayReach(StationRun station, long now) {
-        return now >= unreachable.getOrDefault(station, 0L);
+        return now >= unreachable.getOrDefault(station, 0L) && (threats.isEmpty() || !station.isNear(ignited(), SAFE_DISTANCE));
+    }
+
+    /**
+     * @return whether no ignited TNT the bot knows about would hurt it there
+     */
+    boolean isSafe(Cell cell) {
+        return BotBody.distance(cell, ignited()) >= SAFE_DISTANCE;
     }
 
     public boolean sees(Cell cell) {
@@ -357,7 +371,7 @@ public class CrewAI extends AI {
         }
 
         // Only following a known way takes no time
-        if (nextThought - now >= 1 && (path == null || path.isEmpty()) && !isFleeing()) return;
+        if (nextThought - now >= 1 && (path == null || path.isEmpty()) && !isFleeing() && now >= departure) return;
 
         long begin = System.nanoTime();
         think(now);
@@ -368,20 +382,47 @@ public class CrewAI extends AI {
      * Nothing is more important than getting away from ignited TNT.
      */
     private void watchOut(long now) {
-        List<TNTPrimed> seen = body.threats(isFleeing() ? MAX_THREAT_DISTANCE : BotBody.BLAST);
+        forgetThreats();
+        boolean known = !threats.isEmpty();
+        List<TNTPrimed> seen = body.threats(known ? MAX_THREAT_DISTANCE : BotBody.BLAST);
         if (seen.isEmpty() || now < nextFlee) return;
 
+        List<TNTPrimed> near = seen.stream().filter(ignited -> BotBody.distance(getCell(), positions(List.of(ignited))) < BotBody.BLAST).toList();
         boolean firing = (task != null && task.kind() == Action.Kind.TRIGGER) || crew.isStillFiring(this);
-        if (firing && seen.stream().allMatch(ignited -> ignited.getFuseTicks() > FLEE_TICKS)) return;
+        if (firing && near.stream().allMatch(ignited -> ignited.getFuseTicks() > FLEE_TICKS)) return;
 
-        if (threats.addAll(seen) && isFleeing()) {
+        if (known && !isFleeing()) {
+            threats.addAll(seen);
+            // Already far enough away, or on the way to another cannon
+            if (near.isEmpty() || (task != null && now < departure)) return;
+            if (path != null && !path.isEmpty() && leadsAway(getCell(), SAFE_DISTANCE)) return;
+        }
+
+        boolean news = threats.addAll(seen);
+        if (!known) {
+            startled = getCell();
+            // Often it has already chosen its next cannon when it notices the TNT of the last one
+            if (task != null && task.source() instanceof StationRun station && mayReach(station, now)) {
+                if (path == null || path.isEmpty()) {
+                    cooldown = Math.min(cooldown, MAX_FRIGHT_TICKS);
+                    departure = now + cooldown + DEPARTURE_TICKS;
+                    return;
+                }
+                if (leadsAway(getCell(), SAFE_DISTANCE)) return;
+            }
+        }
+        if (news && isFleeing()) {
             // Only what it did not know about yet can be close to where it runs to, that is no failed attempt
             replans = 0;
-            Set<Cell> ignited = seen.stream().map(threat -> Cell.of(threat.getLocation())).collect(Collectors.toSet());
-            if (path != null && !path.isEmpty() && distance(path.getLast().stand(), ignited) < SAFE_DISTANCE) path = null;
+            if (path != null && !path.isEmpty() && BotBody.distance(path.getLast().stand().feetCell(), positions(seen)) < SAFE_DISTANCE) path = null;
         }
         if (isFleeing()) return;
 
+        if (known) nextDeparture = now + FLEE_RETRY_TICKS;
+        runAway();
+    }
+
+    private void runAway() {
         if (task != null && task.source() instanceof StationRun station) {
             station.putBack(task);
             station.leave(this);
@@ -389,6 +430,7 @@ public class CrewAI extends AI {
             task.source().release(task);
         }
         refuge = 0;
+        startled = getCell();
         begin(new Task(this::fled, new Action(Action.Kind.FLEE, getCell()), 0));
         cooldown = Math.min(cooldown, MAX_FRIGHT_TICKS);
     }
@@ -397,21 +439,78 @@ public class CrewAI extends AI {
         return task != null && task.kind() == Action.Kind.FLEE;
     }
 
+    private static Set<Cell> positions(Collection<TNTPrimed> tnt) {
+        return tnt.stream().map(ignited -> Cell.of(ignited.getLocation())).collect(Collectors.toSet());
+    }
+
+    private Set<Cell> ignited() {
+        return positions(threats);
+    }
+
+    private void forgetThreats() {
+        boolean changed = threats.removeIf(ignited -> !ignited.isValid() || Stream.of(startled, getCell())
+                .allMatch(cell -> Cell.of(ignited.getLocation()).distanceSquared(cell) > MAX_THREAT_DISTANCE * MAX_THREAT_DISTANCE));
+        // The bot was too far away to see which TNT has left the cannons
+        if (changed && threats.isEmpty()) knownRuns.clear();
+    }
+
+    /**
+     * @return whether the current way gets the bot away from the TNT before it explodes
+     */
+    private boolean leadsAway(Cell from, double range) {
+        int fuse = threats.stream().mapToInt(TNTPrimed::getFuseTicks).min().orElse(0);
+        return BotBody.leadsAway(from, path, ignited(), fuse / difficulty.stepTicks, range);
+    }
+
+    /**
+     * Goes on with a cannon the TNT does not reach instead of waiting until it has exploded. Whoever is needed at its own
+     * loaded cannon comes back to it instead.
+     *
+     * @return whether there is something to do
+     */
+    private boolean moveOn(long now) {
+        if (now < nextDeparture || stuck || !FightState.infight() || !crew.mayMoveOn(this, now)) return false;
+
+        nextDeparture = now + FLEE_RETRY_TICKS;
+        Task next = crew.claim(this, now);
+        if (next == null) return false;
+
+        knownRuns.clear();
+        begin(next);
+        cooldown = 0;
+        departure = now + DEPARTURE_TICKS;
+        return true;
+    }
+
+    /**
+     * The way to the task leads through the TNT, or takes too long to get away from it.
+     */
+    private void turnBack(long now) {
+        if (task.source() instanceof StationRun station && crew.leaveUnreached(this, station, task, false)) {
+            unreachable.put(station, now + FLEE_RETRY_TICKS);
+            task = null;
+        }
+        nextDeparture = now + FLEE_RETRY_TICKS;
+        departure = 0;
+        runAway();
+    }
+
     /**
      * @return null until the TNT is gone, the bot would only run back to it
      */
-    private Action.Outcome flee(Stand stand) {
-        threats.removeIf(ignited -> !ignited.isValid() || Stream.of(task.cell(), getCell())
-                .allMatch(cell -> Cell.of(ignited.getLocation()).distanceSquared(cell) > MAX_THREAT_DISTANCE * MAX_THREAT_DISTANCE));
+    private Action.Outcome flee(Stand stand, long now) {
+        forgetThreats();
         if (threats.isEmpty()) return Action.Outcome.DONE;
 
-        Set<Cell> ignited = threats.stream().map(threat -> Cell.of(threat.getLocation())).collect(Collectors.toSet());
+        Set<Cell> ignited = ignited();
         if (path == null || path.isEmpty()) {
+            if (moveOn(now)) return null;
+
             // What protected it may be gone
             ignited.forEach(body::lookAt);
             List<Predicate<Stand>> refuges = List.of(
-                    goal -> distance(goal, ignited) >= SAFE_DISTANCE,
-                    goal -> distance(goal, ignited) >= BotBody.BLAST,
+                    goal -> BotBody.distance(goal.feetCell(), ignited) >= SAFE_DISTANCE,
+                    goal -> BotBody.distance(goal.feetCell(), ignited) >= BotBody.BLAST,
                     goal -> body.expectsToBeCovered(goal, ignited)
             );
             if (refuges.stream().limit(refuge + 1L).anyMatch(safe -> safe.test(stand))) {
@@ -421,20 +520,15 @@ public class CrewAI extends AI {
             if (++replans > MAX_REPLANS) return Action.Outcome.FAILED;
 
             while (refuge < refuges.size() && (path = findPath(stand, refuges.get(refuge))) == null) refuge++;
-            double distance = distance(stand, ignited) + FLEE_DISTANCE;
-            if (path == null) path = findPath(stand, goal -> distance(goal, ignited) >= distance);
+            double distance = BotBody.distance(stand.feetCell(), ignited) + FLEE_DISTANCE;
+            if (path == null) path = findPath(stand, goal -> BotBody.distance(goal.feetCell(), ignited) >= distance);
             if (path == null || path.isEmpty()) return Action.Outcome.FAILED;
         }
         return follow(body.step(stand, path.getFirst()));
     }
 
-    private static double distance(Stand stand, Set<Cell> ignited) {
-        return Math.sqrt(ignited.stream().mapToDouble(stand.feetCell()::distanceSquared).min().orElseThrow());
-    }
-
     private void fled(Task task, Action.Outcome outcome, long now) {
         threats.clear();
-        // The bot was too far away to see which TNT has left the cannons
         knownRuns.clear();
         if (outcome == Action.Outcome.FAILED) nextFlee = now + FLEE_RETRY_TICKS;
     }
@@ -535,6 +629,9 @@ public class CrewAI extends AI {
         Set<Cell> missing = stuck ? Set.of() : crew.missingTnt(this);
         stuck = exit != null && stand.feet() < height && !body.canReach(stand, exit, height, missing);
         if (stuck) return tnt == 0 ? null : new Task(this::escaped, new Action(Action.Kind.ESCAPE, exit), 0);
+
+        // Not while it would have to go back to ignited TNT
+        if (!threats.isEmpty()) return null;
 
         // Some of it may be needed there by now
         scaffold.removeIf(cell -> crew.isLoading(cell) || BlockHands.block(cell).getType() != Material.TNT);
@@ -651,7 +748,7 @@ public class CrewAI extends AI {
             return outcome;
         }
         if (task.kind() == Action.Kind.ESCAPE) return escape(stand);
-        if (task.kind() == Action.Kind.FLEE) return flee(stand);
+        if (task.kind() == Action.Kind.FLEE) return flee(stand, now);
         if (task.kind() == Action.Kind.STEP_ASIDE) {
             if (!crew.isInTheWay(getCell()) && !body.isInWater()) return Action.Outcome.DONE;
             return walk(stand, goal -> !crew.isInTheWay(goal.feetCell()) && !body.expectsWater(goal.feetCell()));
@@ -806,11 +903,24 @@ public class CrewAI extends AI {
         if (path == null || path.isEmpty()) {
             if (++replans > MAX_REPLANS) return Action.Outcome.FAILED;
             forgetReturns();
-            path = findPath(from, goal);
+            boolean arrived = task.source() instanceof StationRun station && crew.isWorkingAt(this, station);
+            double range = arrived ? BotBody.BLAST : SAFE_DISTANCE;
+            Set<Cell> ignited = ignited();
+            path = findPath(from, ignited.isEmpty() ? goal : stand -> BotBody.distance(stand.feetCell(), ignited) >= range && goal.test(stand));
             if (path == null) path = breakOut(from);
+            if (path == null && !ignited.isEmpty() && !arrived) {
+                // Says nothing about the task, there may be a way as soon as the TNT is gone
+                turnBack(Bukkit.getCurrentTick());
+                return null;
+            }
             if (path == null) return lost();
             // Already there as far as the bot knew, it knows better on the next try
             if (path.isEmpty()) return null;
+
+            if (!ignited.isEmpty() && !leadsAway(from.feetCell(), range)) {
+                turnBack(Bukkit.getCurrentTick());
+                return null;
+            }
         }
 
         return follow(body.step(from, path.get(0)));

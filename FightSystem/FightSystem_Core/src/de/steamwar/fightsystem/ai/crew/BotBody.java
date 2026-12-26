@@ -443,6 +443,22 @@ class BotBody {
                 (blockX, blockY, blockZ) -> (blockX == ignited.x() && blockY == ignited.y() && blockZ == ignited.z()) || !view.get(blockX, blockY, blockZ).blocksHand());
     }
 
+    static double distance(Cell cell, Collection<Cell> ignited) {
+        return Math.sqrt(ignited.stream().mapToDouble(cell::distanceSquared).min().orElse(Double.POSITIVE_INFINITY));
+    }
+
+    /**
+     * @param steps how many of them the bot can walk until the TNT explodes
+     * @param range how far away it wants to be at the end
+     * @return whether the bot is out of the blast in time and does not come back into it
+     */
+    static boolean leadsAway(Cell from, List<Navigator.Step> way, Collection<Cell> ignited, int steps, double range) {
+        if (distance(way.getLast().stand().feetCell(), ignited) < range) return false;
+
+        int first = distance(from, ignited) >= BLAST ? 0 : steps;
+        return way.stream().skip(first).allMatch(step -> distance(step.stand().feetCell(), ignited) >= BLAST);
+    }
+
     boolean isInWater() {
         return WORLD.get(cell()) == BlockShape.WATER;
     }
