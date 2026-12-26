@@ -22,6 +22,7 @@ package de.steamwar.fightsystem.commands;
 import de.steamwar.fightsystem.ArenaMode;
 import de.steamwar.fightsystem.Config;
 import de.steamwar.fightsystem.states.FightState;
+import de.steamwar.fightsystem.utils.DevWatchers;
 import de.steamwar.linkage.Linked;
 import de.steamwar.sql.SteamwarUser;
 import org.bukkit.GameMode;
@@ -31,16 +32,17 @@ import org.bukkit.entity.Player;
 public class GamemodeCommand extends FightSWCommand {
 
     public GamemodeCommand() {
-        super(ArenaMode.TestOrReferee, FightState.All, "gamemode", "gm");
+        super(ArenaMode.TestOrReferee.contains(Config.mode) || DevWatchers.ENABLED, FightState.All, "gamemode", "gm");
     }
 
     @Override
     protected boolean hasPerm(Player player, SteamwarUser user) {
-        return Config.test() || Config.isReferee(player);
+        return Config.test() || DevWatchers.ENABLED || Config.isReferee(player);
     }
 
     @Register(description = "GAMEMODE_HELP")
     public void execute(@Validator Player player, GameMode gameMode) {
         player.setGameMode(gameMode);
+        DevWatchers.update(player);
     }
 }

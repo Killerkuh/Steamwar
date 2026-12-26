@@ -189,7 +189,7 @@ public class TechHiderWrapper extends StateDependent implements Listener {
     }
 
     private Region[] getHiddenRegions(Player player) {
-        if (Config.isReferee(player)) return NO_REGIONS;
+        if (Config.isReferee(player) || DevWatchers.isWatching(player)) return NO_REGIONS;
 
         // Single lookup: runs on netty threads, the player can leave the team at any time
         FightPlayer fightPlayer = Fight.getFightPlayer(player);

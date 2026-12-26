@@ -29,6 +29,7 @@ import de.steamwar.fightsystem.fight.FightPlayer;
 import de.steamwar.fightsystem.states.FightState;
 import de.steamwar.fightsystem.states.StateDependentListener;
 import de.steamwar.fightsystem.states.StateDependentTask;
+import de.steamwar.fightsystem.utils.DevWatchers;
 import de.steamwar.linkage.Linked;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
@@ -97,6 +98,10 @@ public class Spectator implements Listener {
             }
 
             if (Config.isReferee(player)) continue;
+            if (DevWatchers.isWatching(player)) {
+                if (pseudoSpectator.remove(player)) pseudoSpectator(player, false);
+                continue;
+            }
 
             FightPlayer fightPlayer = Fight.getFightPlayer(player);
             if (fightPlayer == null || !fightPlayer.getTeam().getExtendRegion().playerInRegion(player.getLocation())) {

@@ -24,6 +24,7 @@ import de.steamwar.fightsystem.Config;
 import de.steamwar.fightsystem.FightSystem;
 import de.steamwar.fightsystem.states.FightState;
 import de.steamwar.fightsystem.states.StateDependentTask;
+import de.steamwar.fightsystem.utils.DevWatchers;
 import de.steamwar.fightsystem.utils.Region;
 import net.md_5.bungee.api.ChatMessageType;
 import org.bukkit.Bukkit;
@@ -85,6 +86,12 @@ public class Border {
             Player player = Bukkit.getPlayer(uuid);
             if (player == null) {
                 offline.add(uuid);
+                continue;
+            }
+
+            if (DevWatchers.isWatching(player)) {
+                entry.getValue().forEach(block -> sendChange(player, block, Material.AIR));
+                entry.getValue().clear();
                 continue;
             }
 
