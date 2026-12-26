@@ -15,6 +15,10 @@
 If you don't want FightSystem taking control over spawning and the whole world, set `Arena.Leaveable = true`.
 To start a server in the testarena mode start the server with the flag `-DfightID=-1` prior to `-jar`.
 
+## Bots
+
+Bots need a recipe for every schematic they should play, see [CREW.md](CREW.md).
+
 ## Compiling
 
 Building SteamWar.de software requires certain libraries,
