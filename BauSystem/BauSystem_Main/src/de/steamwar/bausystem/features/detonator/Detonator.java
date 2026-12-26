@@ -32,7 +32,6 @@ import de.steamwar.entity.RInteraction;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.experimental.UtilityClass;
-import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
@@ -99,26 +98,10 @@ public class Detonator {
             AutostartListener.instance.activate(p);
         }
 
-        Map<Integer, Set<Block>> deactivate = new HashMap<>();
         Set<Location> invalid = new HashSet<>();
 
         for (Location location : detonator.getLocations()) {
-            Block block = location.getBlock();
-            Detoblock detoblock = getBlock(block);
-
-            if (detoblock == Detoblock.INVALID) {
-                invalid.add(location);
-                continue;
-            }
-
-            if (detoblock.isToggle()) {
-                setBlockPower(block, !getBlockPower(block));
-                updateButton(block, detoblock);
-            } else {
-                setBlockPower(block, true);
-                updateButton(block, detoblock);
-                deactivate.computeIfAbsent(detoblock.getTime(), integer -> new HashSet<>()).add(block);
-            }
+            if (!activate(location.getBlock())) invalid.add(location);
         }
 
         int s = detonator.getLocations().size() - invalid.size();
@@ -137,12 +120,26 @@ public class Detonator {
             }
             detonator.write();
         }
+    }
 
-        deactivate.forEach((integer, blocks1) ->
-                Bukkit.getScheduler().scheduleSyncDelayedTask(BauSystem.getInstance(), () -> blocks1.forEach(block -> {
-                    setBlockPower(block, false);
-                    updateButton(block, getBlock(block));
-                }), integer));
+    /**
+     * Uses the block like a player would, buttons and plates are released again.
+     *
+     * @return false if the block cannot be activated
+     */
+    public static boolean activate(Block block) {
+        Detoblock detoblock = getBlock(block);
+        if (detoblock == Detoblock.INVALID) return false;
+
+        setBlockPower(block, !detoblock.isToggle() || !getBlockPower(block));
+        updateButton(block, detoblock);
+        if (!detoblock.isToggle()) {
+            BauSystem.runTaskLater(BauSystem.getInstance(), () -> {
+                setBlockPower(block, false);
+                updateButton(block, getBlock(block));
+            }, detoblock.getTime());
+        }
+        return true;
     }
 
     public static void updateButton(Block block, Detoblock detoblock) {
