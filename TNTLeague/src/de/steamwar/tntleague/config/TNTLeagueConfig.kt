@@ -92,9 +92,6 @@ data class TNTLeagueConfig(
             }
         }
 
-        fun isChallenge() =
-            config.blueLeader != null && config.redLeader != null
-
         fun isEvent() =
             (config.eventFightId
                 ?: 0) > 0
