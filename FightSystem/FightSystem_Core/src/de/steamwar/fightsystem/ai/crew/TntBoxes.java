@@ -93,6 +93,10 @@ class TntBoxes {
         return box.cells().stream().allMatch(cell -> cell.y() >= floors.get(box) + Stand.BODY_HEIGHT);
     }
 
+    Set<Box> all() {
+        return new LinkedHashSet<>(boxes.values());
+    }
+
     Box get(Cell cell) {
         return boxes.get(cell);
     }

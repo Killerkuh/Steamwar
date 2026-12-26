@@ -1617,6 +1617,60 @@ public class CrewWorkTest {
         assertEquals(Kind.TRIGGER, run.claim(600, "bot", HERE, true, job -> order).kind());
     }
 
+    /** The second box is behind the first one */
+    private static LoadOrder oneBehindTheOther() {
+        LoadOrder order = new LoadOrder(cell -> true, null, Set.of());
+        order.put(new Cell(9, 0, 0), 4);
+        order.put(new Cell(8, 0, 0), 3);
+        order.put(new Cell(2, 0, 0), 2);
+        order.put(new Cell(1, 0, 0), 1);
+        for (int x = 1; x <= 2; x++) {
+            order.hide(new Cell(x, 0, 0), Set.of(new Cell(8, 0, 0), new Cell(9, 0, 0)));
+        }
+        return order;
+    }
+
+    @Test
+    public void nobodyClosesTheWayToAnotherChamber() {
+        StationRun run = station(shot("1,0,0 2,0,0 8,0,0 9,0,0"));
+        List<Cell> placed = new ArrayList<>();
+        for (int i = 0; i < 10 && run.getLoaded().size() < 4; i++) {
+            Map<String, Task> tasks = new HashMap<>();
+            for (String bot : List.of("first", "second")) {
+                Task task = run.claim(i, bot, HERE, true, job -> oneBehindTheOther());
+                if (task != null && !run.isAhead(task)) tasks.put(bot, task);
+            }
+            for (Task task : tasks.values()) {
+                placed.add(task.cell());
+                run.report(task, Action.Outcome.DONE, i);
+            }
+        }
+        assertEquals(4, placed.size());
+        assertEquals(Set.of(new Cell(8, 0, 0), new Cell(9, 0, 0)), Set.copyOf(placed.subList(0, 2)));
+    }
+
+    @Test
+    public void takesOutAnotherChamberInTheWay() {
+        // Left behind by a mode which was given up
+        StationRun run = station(shot("1,0,0 2,0,0 8,0,0 9,0,0"));
+        run.loadedByPlayer(new Cell(1, 0, 0), 0);
+        run.loadedByPlayer(new Cell(2, 0, 0), 0);
+        for (int i = 0; i < 3; i++) {
+            Task task = run.claim(600, "bot", HERE, true, job -> oneBehindTheOther());
+            assertEquals(new Cell(9, 0, 0), task.cell());
+            run.report(task, Action.Outcome.FAILED, 600);
+        }
+        List<Cell> placed = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            Task task = run.claim(600, "bot", HERE, true, job -> oneBehindTheOther());
+            assertEquals(i < 2 ? Kind.UNLOAD : Kind.PLACE_TNT, task.kind());
+            if (i >= 2) placed.add(task.cell());
+            run.report(task, Action.Outcome.DONE, 600);
+        }
+        assertEquals(List.of(new Cell(9, 0, 0), new Cell(8, 0, 0), new Cell(2, 0, 0), new Cell(1, 0, 0)), placed);
+        assertEquals(Kind.TRIGGER, run.claim(600, "bot", HERE, true, job -> oneBehindTheOther()).kind());
+    }
+
     @Test
     public void staysUntilTheLastTrigger() {
         Cell second = new Cell(8, 8, 8);

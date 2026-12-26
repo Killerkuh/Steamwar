@@ -387,8 +387,13 @@ recorded flight are always used. If a cannon has no other mode at the moment, it
   below it is there.
 - If all TNT hangs above the bots, or a chamber is entered from the side, several bots load its strips side by side with the back
   one first, because nobody could reach past a finished strip.
-- If TNT cannot be reached because something was loaded too early, for example after a bot had to leave its half, the bots take
-  that out once and load it again in the right order, before they give up the mode.
+- If a chamber closes the way to another one, the one behind is loaded first, no matter how many bots are there. Whoever has
+  nothing else to do meanwhile helps there or goes to another cannon.
+- If the way to a chamber leads over the TNT of another one, like in an SMS with a door between its two chambers, nobody begins
+  with the one behind before the floor of the front one is there. Everything above that floor waits for the one behind.
+- If TNT cannot be reached because something was loaded too early, for example after a bot had to leave its half or by a mode
+  which was given up, the bots take that out once and load it again in the right order, before they give up the mode. That
+  can also be TNT of another chamber.
 - TNT of another mode which is already where it should be is skipped, also if it cannot be reached anymore.
 - Bots reach through the open part of stairs, slabs and similar blocks, like a player.
 - If a full chamber would be in the way of another one, the bots only load what is below their feet there, then the other

@@ -53,6 +53,9 @@ class LoadOrder {
     /** From where a block can be placed without getting locked up */
     private final Map<Cell, Set<Cell>> stands = new HashMap<>();
 
+    /** Which blocks of other chambers nobody could reach anymore after the block was placed */
+    private final Map<Cell, Set<Cell>> hidden = new HashMap<>();
+
     LoadOrder withShared(LoadOrder shared) {
         this.shared = shared;
         return this;
@@ -74,6 +77,17 @@ class LoadOrder {
 
     void allowEverywhere(int lowest, int highest) {
         stands.keySet().removeIf(cell -> cell.y() >= lowest && cell.y() <= highest);
+    }
+
+    void hide(Cell cell, Set<Cell> behind) {
+        hidden.computeIfAbsent(cell, key -> new HashSet<>()).addAll(behind);
+    }
+
+    /**
+     * @return blocks of other chambers which have to be placed before the block, also if somebody else does that
+     */
+    Set<Cell> getHidden(Cell cell) {
+        return hidden.getOrDefault(cell, Set.of());
     }
 
     int layer(Cell cell) {

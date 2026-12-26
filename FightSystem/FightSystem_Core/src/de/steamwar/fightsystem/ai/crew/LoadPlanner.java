@@ -79,7 +79,10 @@ class LoadPlanner {
 
     private static LoadOrder plan(BlockView machine, Predicate<Cell> changeable, Predicate<Cell> anchored, Stand start, List<Set<Cell>> groups, boolean shared) {
         LoadPlanner planner = new LoadPlanner(machine, changeable, anchored, start, groups);
-        groups.reversed().forEach(group -> planner.plan(group, shared));
+        groups.reversed().forEach(group -> {
+            planner.plan(group, shared);
+            if (start != null && !shared) planner.findHidden(group);
+        });
         return planner.order;
     }
 
@@ -292,6 +295,101 @@ class LoadPlanner {
         // Some can only be reached from the ones below them
         Set<Cell> left = planAll(group, group, Comparator.comparing(Cell::y), false);
         if (!left.isEmpty()) planRest(left);
+    }
+
+    /**
+     * Several bots load different chambers at the same time, so everybody has to know which ones close the way to others.
+     */
+    private void findHidden(Set<Cell> group) {
+        TntBoxes chambers = new TntBoxes(group, start, order.getRoofed());
+        Set<TntBoxes.Box> all = chambers.all();
+        if (all.size() < 2) return;
+
+        Set<Cell> before = new LinkedHashSet<>(placed);
+        for (TntBoxes.Box chamber : all) {
+            Map<Boolean, Set<Cell>> parts = parts(chambers, chamber);
+            // The bots stand on the floor of a chamber while they load the rest
+            for (boolean floor : new boolean[]{true, false}) {
+                Set<Cell> present = new HashSet<>(before);
+                if (!floor) present.addAll(parts.get(true));
+                findHidden(chambers, chamber, parts.get(floor), present);
+            }
+        }
+        placed.clear();
+        placed.addAll(before);
+        steps.clear();
+    }
+
+    private void findHidden(TntBoxes chambers, TntBoxes.Box chamber, Set<Cell> part, Set<Cell> present) {
+        List<TntBoxes.Box> others = chambers.all().stream().filter(other -> other != chamber).toList();
+        Map<TntBoxes.Box, Set<Cell>> floors = new HashMap<>();
+        others.forEach(other -> floors.put(other, parts(chambers, other).get(true)));
+        Set<Cell> floor = union(floors.values());
+
+        // The way to a chamber can lead over the TNT of another one
+        Set<Cell> free = touchable(part, present, Set.of());
+        Set<Cell> elevated = without(touchable(part, present, floor), free);
+        Set<Cell> reachable = union(List.of(free, elevated));
+        findNeeded(elevated, present, floors);
+
+        Set<Cell> together = without(reachable, touchable(reachable, present, union(others.stream().map(TntBoxes.Box::cells).toList())));
+        if (together.isEmpty()) return;
+
+        boolean found = false;
+        for (TntBoxes.Box other : others) {
+            Set<Cell> behindFloor = without(together, union(List.of(elevated, touchable(together, present, floors.get(other)))));
+            Set<Cell> behind = without(together, union(List.of(touchable(together, present, other.cells()), touchable(together, present, union(List.of(floor, other.cells()))))));
+            floors.get(other).forEach(cell -> order.hide(cell, behindFloor));
+            parts(chambers, other).get(false).forEach(cell -> order.hide(cell, behind));
+            found |= !behind.isEmpty();
+        }
+        // Only all of them together close the way
+        if (!found) others.stream().flatMap(other -> parts(chambers, other).get(false).stream()).forEach(cell -> order.hide(cell, together));
+    }
+
+    /**
+     * @param elevated those which can only be reached while standing on the floors of other chambers
+     */
+    private void findNeeded(Set<Cell> elevated, Set<Cell> present, Map<TntBoxes.Box, Set<Cell>> floors) {
+        if (elevated.isEmpty()) return;
+
+        Set<Cell> left = new HashSet<>(elevated);
+        floors.forEach((other, floor) -> {
+            Set<Cell> needing = without(elevated, touchable(elevated, present, without(union(floors.values()), floor)));
+            needing.forEach(cell -> order.hide(cell, floor));
+            left.removeAll(needing);
+        });
+        // One of several is enough, but nobody knows which one is first
+        left.forEach(cell -> order.hide(cell, union(floors.values())));
+    }
+
+    private static Set<Cell> union(Collection<Set<Cell>> parts) {
+        return parts.stream().flatMap(Set::stream).collect(Collectors.toSet());
+    }
+
+    /**
+     * @return what is below the feet of the bots, and the rest
+     */
+    private static Map<Boolean, Set<Cell>> parts(TntBoxes chambers, TntBoxes.Box chamber) {
+        return chamber.cells().stream().collect(Collectors.partitioningBy(chambers::isBelow, Collectors.toSet()));
+    }
+
+    private static Set<Cell> without(Set<Cell> cells, Set<Cell> removed) {
+        return cells.stream().filter(cell -> !removed.contains(cell)).collect(Collectors.toSet());
+    }
+
+    /**
+     * @return those which can be placed while the others are there, if possible from where the bot gets back
+     */
+    private Set<Cell> touchable(Set<Cell> cells, Set<Cell> present, Set<Cell> others) {
+        if (cells.isEmpty()) return Set.of();
+
+        placed.clear();
+        placed.addAll(present);
+        placed.addAll(others);
+        steps.clear();
+        Set<Stand> stands = stands(Set.of(), true);
+        return cells.stream().filter(cell -> isTouchable(stands, cell)).collect(Collectors.toSet());
     }
 
     private void reset(Set<Cell> group, Set<Cell> before, int firstLayer) {

@@ -111,6 +111,36 @@ public class LoadOrderTest {
     }
 
     @Test
+    public void knowsWhichChamberClosesTheWayToAnother() {
+        BlockView tunnel = tunnel(12);
+        Set<Cell> near = box("3,1,0", "5,2,0");
+        Set<Cell> far = box("8,1,0", "12,2,0");
+        LoadOrder order = plan(tunnel, START, List.of(Stream.concat(near.stream(), far.stream()).collect(Collectors.toSet())));
+        near.forEach(cell -> assertTrue(order.getHidden(cell).contains(new Cell(12, 1, 0))));
+        far.forEach(cell -> assertEquals(Set.of(), order.getHidden(cell)));
+
+        // With enough space beside it nobody has to wait
+        BlockView hall = (x, y, z) -> y >= 1 && y <= 3 && x >= 0 && x <= 12 && z >= 0 && z <= 3 ? BlockShape.EMPTY : BlockShape.SOLID;
+        LoadOrder free = plan(hall, START, List.of(Stream.concat(near.stream(), far.stream()).collect(Collectors.toSet())));
+        near.forEach(cell -> assertEquals(Set.of(), free.getHidden(cell)));
+    }
+
+    @Test
+    public void walksOverTheFloorOfAnotherChamber() {
+        // Two chambers with a door between them, both without a floor
+        BlockView machine = (x, y, z) -> z >= 0 && z <= 1 && (y >= 1 && y <= 2 && x >= 0 && x <= 10 || y >= -1 && y <= 3 && x >= 3 && x <= 6 || y >= -1 && y <= 2 && x >= 8 && x <= 10) ? BlockShape.EMPTY : BlockShape.SOLID;
+        Set<Cell> floor = box("3,-1,0", "6,0,1");
+        Set<Cell> above = box("3,1,0", "6,3,1");
+        Set<Cell> behind = box("8,-1,0", "10,2,1");
+        Set<Cell> all = Stream.of(floor, above, behind).flatMap(Set::stream).collect(Collectors.toCollection(LinkedHashSet::new));
+        LoadOrder order = plan(machine, START, List.of(all));
+        behind.forEach(cell -> assertTrue("Nothing to stand on for " + cell, order.getHidden(cell).containsAll(floor)));
+        above.forEach(cell -> assertTrue("Closes the way: " + cell, order.getHidden(cell).containsAll(behind)));
+        floor.forEach(cell -> assertEquals(Set.of(), order.getHidden(cell)));
+        assertEquals(all, Set.copyOf(load(machine, order, all)));
+    }
+
+    @Test
     public void nothingIsPlacedIntoTheAir() {
         // A chain through a hall which only touches the wall at its far end
         BlockView hall = (x, y, z) -> y >= 1 && y <= 5 && x >= 0 && x <= 5 && Math.abs(z) <= 2 ? BlockShape.EMPTY : BlockShape.SOLID;

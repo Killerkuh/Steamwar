@@ -426,7 +426,7 @@ public class StationRun implements Task.Source {
             groups.replaceAll((cell, group) -> boxes.get(cell).id());
             split.clear();
         }
-        if (hasTnt && open.stream().allMatch(next -> next.action().isPlacing() && others.contains(group(next)))) split();
+        if (hasTnt && open.stream().filter(next -> !isHiding(next)).allMatch(next -> next.action().isPlacing() && others.contains(group(next)))) split();
         List<Task> available = available(hasTnt, alone);
         Task task = available.stream()
                 .filter(next -> !isTaken(next, others) && (others.isEmpty() || !hasGivenWay(worker, next.cell(), now)))
@@ -506,7 +506,7 @@ public class StationRun implements Task.Source {
      * already there.
      */
     private void split() {
-        List<Cell> part = open.stream().map(Task::cell)
+        List<Cell> part = open.stream().filter(task -> !isHiding(task)).map(Task::cell)
                 .collect(Collectors.groupingBy(groups::get)).values().stream()
                 .filter(cells -> cells.size() >= TntBoxes.MIN_SPLIT && cells.stream().map(boxes.get(cells.getFirst())::slice).distinct().count() > 1)
                 .max(Comparator.comparingInt(List::size))
@@ -547,9 +547,22 @@ public class StationRun implements Task.Source {
     }
 
     /**
-     * The TNT below the feet, then the settings only reachable from there, and then the rest which would be in the way.
+     * @return whether the TNT would close the way to what is still missing in another chamber
+     */
+    private boolean isHiding(Task task) {
+        if (order == null || !task.action().isPlacing()) return false;
+
+        Set<Cell> hidden = order.getHidden(task.cell());
+        return !hidden.isEmpty() && pending().map(Task::cell).anyMatch(cell -> hidden.contains(cell) && order.layer(cell) > order.layer(task.cell()));
+    }
+
+    /**
+     * The TNT below the feet, then the settings only reachable from there, and then the rest which would be in the way. Also
+     * nothing which would be in the way of another chamber.
      */
     private boolean isTooEarly(Task task) {
+        if (isHiding(task)) return true;
+
         Set<TntBoxes.Box> floors = task.action().isSetting() ? elevated.get(task.cell()) : null;
         if (floors != null) return pending().anyMatch(other -> isBelow(other) && floors.contains(boxes.get(other.cell())));
         if (elevated.isEmpty() || !task.action().isPlacing() || isBelow(task)) return false;
@@ -706,7 +719,7 @@ public class StationRun implements Task.Source {
     }
 
     private boolean isEarlier(Task other, Task task) {
-        return upcoming.contains(task) || (other.action().isPlacing() && !isTooEarly(other) && group(other) == group(task) && layer(other) > layer(task));
+        return upcoming.contains(task) || (other.action().isPlacing() && group(other) == group(task) && layer(other) > layer(task) && !isTooEarly(other));
     }
 
     /**
@@ -1002,15 +1015,15 @@ public class StationRun implements Task.Source {
     }
 
     /**
-     * @return what was placed before the TNT of the task although it should come later, for example because a bot left its half
+     * @return what was placed before the TNT of the task although it should come later, for example because a bot left its half.
+     *         Without it a single bot gets to the rest in any case
      */
     private List<Cell> inTheWayOf(Task task) {
         if (task.kind() != Action.Kind.PLACE_TNT || order == null) return List.of();
 
-        TntBoxes.Box box = boxes.get(task.cell());
         return steps.get(step).actions().stream()
                 .map(Action::cell)
-                .filter(cell -> loaded.contains(cell) && box.cells().contains(cell) && order.layer(cell) < order.layer(task.cell()))
+                .filter(cell -> loaded.contains(cell) && order.layer(cell) < order.layer(task.cell()))
                 .toList();
     }
 
