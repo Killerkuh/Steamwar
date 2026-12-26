@@ -62,7 +62,8 @@ public class FightQueue {
     private static final int CONFIRM_SECONDS = 30;
 
     private static final List<PendingFight> pendingFights = new CopyOnWriteArrayList<>(); // Compound changes synchronize on fightSearches
-    private static final Map<FightSearch, Long> lastAnnounced = new ConcurrentHashMap<>();
+    private static final Map<FightSearch, Announcement> lastAnnounced = new ConcurrentHashMap<>(); // The keys have no map
+    private static final Set<FightSearch> delayedAnnouncements = ConcurrentHashMap.newKeySet(); // Without map too
     private static final Map<Player, Long> lastFightStart = new ConcurrentHashMap<>();
 
     /**
@@ -354,13 +355,29 @@ public class FightQueue {
 
         showTitle(blue, "FIGHT_QUEUE_FOUND_TITLE", new Message("FIGHT_QUEUE_FOUND_SUBTITLE", red, mode.GameName, map));
         showTitle(red, "FIGHT_QUEUE_FOUND_TITLE", new Message("FIGHT_QUEUE_FOUND_SUBTITLE", blue, mode.GameName, map));
-        ChallengeCommand.startDuel(blue, red, mode, map);
+
+        ChallengeCommand.remove(blue);
+        ChallengeCommand.remove(red);
+        // Setting both leaders would make it a challenge, which others can only join with an invite
+        new ServerStarter().arena(mode, map).blueLeader(blue).send(red).callback(
+                arena -> Chatter.broadcast().system("FIGHT_QUEUE_STARTED", new Message("JOIN_ARENA_HOVER"), ClickEvent.runCommand("/arena " + arena.getServer().getName()), mode.GameName, blue, red)
+        ).start();
     }
 
+    /**
+     * Changing the map during the cooldown only announces the last chosen map once the cooldown is over.
+     */
     private static void announce(FightSearch search, GameModeConfig<String, String> mode, List<FightSearch> otherMaps) {
+        FightSearch anyMap = new FightSearch(search.player(), search.mode(), null);
         long now = System.currentTimeMillis();
-        if (now - lastAnnounced.getOrDefault(search, 0L) < ANNOUNCE_COOLDOWN) return;
-        lastAnnounced.put(search, now);
+        Announcement last = lastAnnounced.get(anyMap);
+        if (last != null && now - last.time() < ANNOUNCE_COOLDOWN) {
+            if (delayedAnnouncements.add(anyMap)) {
+                VelocityCore.schedule(() -> announceDelayed(anyMap)).delay(last.time() + ANNOUNCE_COOLDOWN - now, TimeUnit.MILLISECONDS).schedule();
+            }
+            return;
+        }
+        lastAnnounced.put(anyMap, new Announcement(search.map(), now));
 
         Set<Player> informed = new HashSet<>();
         informed.add(search.player());
@@ -372,6 +389,19 @@ public class FightQueue {
         }
 
         Chatter.allPlayers().filter(player -> !informed.contains(player)).forEach(player -> sendTo(Chatter.of(player), search));
+    }
+
+    private static void announceDelayed(FightSearch anyMap) {
+        delayedAnnouncements.remove(anyMap);
+        GameModeConfig<String, String> mode = getMode(anyMap);
+        Announcement last = lastAnnounced.get(anyMap);
+        // A matched player is announced again if the match fails
+        if (mode == null || last == null || getPending(anyMap.player()) != null) return;
+
+        fightSearches.stream()
+                .filter(search -> search.player().equals(anyMap.player()) && search.mode().equals(anyMap.mode()) && !Objects.equals(search.map(), last.map()))
+                .findFirst()
+                .ifPresent(search -> announce(search, mode, findOpponents(search).stream().filter(opponent -> !opponent.mapMatches(search)).toList()));
     }
 
     private static void showTitle(Player player, String title, Message subtitle) {
@@ -476,6 +506,9 @@ public class FightQueue {
 
     private static boolean isPunished(Player player) {
         return SteamwarUser.get(player.getUniqueId()).isPunished(Punishment.PunishmentType.NoFightServer);
+    }
+
+    private record Announcement(String map, long time) {
     }
 
     /**
