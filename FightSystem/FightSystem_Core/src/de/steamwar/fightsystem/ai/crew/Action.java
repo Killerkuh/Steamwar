@@ -230,6 +230,13 @@ public record Action(Kind kind, Cell cell, String state, Until until) {
     }
 
     /**
+     * @return whether the bot has to touch the block for it, everything else is only about getting somewhere
+     */
+    public boolean isTouching() {
+        return kind.compareTo(Kind.WALK) < 0 && !isLook();
+    }
+
+    /**
      * @return whether the block may be in the way of others afterwards
      */
     public boolean isPlacing() {

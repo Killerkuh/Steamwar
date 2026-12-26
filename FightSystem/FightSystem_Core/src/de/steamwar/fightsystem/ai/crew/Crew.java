@@ -328,6 +328,27 @@ public class Crew {
         return own != null && own.isTriggeredAgain();
     }
 
+    /**
+     * @return in the order they joined
+     */
+    List<CrewAI> getBots() {
+        return List.copyOf(bots);
+    }
+
+    /**
+     * @return where the bot is in the middle of a job, null if there is none
+     */
+    StationRun getStation(CrewAI bot) {
+        return gunners.own(bot);
+    }
+
+    /**
+     * @return whether the cannon is not fired yet because somebody is still next to it
+     */
+    boolean isEvacuating(StationRun cannon) {
+        return evacuations.containsKey(cannon);
+    }
+
     int size() {
         return bots.size();
     }

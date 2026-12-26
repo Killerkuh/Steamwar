@@ -1737,6 +1737,38 @@ public class CrewWorkTest {
     }
 
     @Test
+    public void tellsInWhichOrderEverythingIsPlaced() {
+        for (int bots = 1; bots <= 2; bots++) {
+            StationRun run = station(shot("1,0,0 2,0,0 8,0,0 9,0,0"));
+            Task first = run.claim(0, "bot", HERE, true, job -> twoBoxes());
+            Task other = bots == 1 ? null : run.claim(0, "other", HERE, true, job -> twoBoxes());
+            List<Cell> plan = run.getPlan("bot");
+            assertEquals(first.cell(), plan.getFirst());
+            assertEquals(bots == 1 ? 4 : 2, plan.size());
+
+            List<Cell> placed = new ArrayList<>();
+            for (Task task = first; task != null && task.kind() == Kind.PLACE_TNT && placed.size() < plan.size(); task = run.claim(0, "bot", HERE, true, job -> twoBoxes())) {
+                assertEquals("Follows its plan", plan.subList(placed.size(), plan.size()), run.getPlan("bot"));
+                placed.add(task.cell());
+                run.report(task, Action.Outcome.DONE, 0);
+            }
+            assertEquals(plan, placed);
+            if (other != null) assertEquals(other.cell(), run.getPlan("other").getFirst());
+        }
+    }
+
+    @Test
+    public void numbersOnlyChangeWithThePlan() {
+        PlaceNumbers numbers = new PlaceNumbers();
+        assertEquals(Map.of(A, 1, B, 2, C, 3), numbers.update(List.of(A, B, C)));
+        assertEquals("The rest keeps its numbers", Map.of(B, 2, C, 3), numbers.update(List.of(B, C)));
+        assertEquals(Map.of(), numbers.update(List.of()));
+        assertEquals("Goes on afterwards", Map.of(C, 3), numbers.update(List.of(C)));
+        assertEquals("Another order", Map.of(C, 1, B, 2), numbers.update(List.of(C, B)));
+        assertEquals("Something new", Map.of(C, 1, A, 2), numbers.update(List.of(C, A)));
+    }
+
+    @Test
     public void staysUntilTheLastTrigger() {
         Cell second = new Cell(8, 8, 8);
         StationRun run = station(job(placeTnt("1,0,0"), FIRE, Job.Step.of(Kind.TRIGGER, List.of(second))));

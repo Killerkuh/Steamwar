@@ -358,6 +358,16 @@ public class LoadOrderTest {
     }
 
     @Test
+    public void drawsStraightPartsOfAWayAsOneLine() {
+        List<Stand> way = List.of(START, new Stand(new Cell(1, 0, 0), 1), new Stand(new Cell(2, 0, 0), 1), new Stand(new Cell(2, 0, 1), 1), new Stand(new Cell(2, 1, 2), 2));
+        List<PathLine> lines = PathLine.of(way);
+        assertEquals("Along x, along z and up", 3, lines.size());
+        assertEquals(2, lines.getFirst().length(), 0.001);
+        assertEquals(lines.get(0).to(), lines.get(1).from());
+        assertEquals(List.of(), PathLine.of(List.of(START, START)));
+    }
+
+    @Test
     public void goesToTheNextCannonOnlyAwayFromIgnitedTnt() {
         Set<Cell> ignited = Set.of(new Cell(0, 1, 0));
         Cell next = new Cell(2, 1, 0);

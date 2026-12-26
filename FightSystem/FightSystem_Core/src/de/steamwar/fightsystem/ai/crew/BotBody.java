@@ -33,6 +33,7 @@ import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -174,6 +175,27 @@ class BotBody {
     boolean climb(Stand from, Navigator.Step step) {
         Cell cell = step.stand().cell();
         return step.build() && !from.cell().equals(cell) && !real.canStep(from, cell) && build(from, cell, realInside, () -> Material.TNT);
+    }
+
+    /**
+     * @return what has to be opened or closed on the way as far as the bot knows
+     */
+    List<Cell> doors(Stand from, List<Navigator.Step> path) {
+        List<Cell> doors = new ArrayList<>();
+        Stand previous = from;
+        for (Navigator.Step step : path) {
+            List<Cell> opening = known.opening(previous, step.stand().cell());
+            if (opening != null) doors.addAll(opening);
+            previous = step.stand();
+        }
+        return doors;
+    }
+
+    /**
+     * @return where the bot is going to walk as far as it knows, including where it is now
+     */
+    List<Stand> way(Stand from, List<Navigator.Step> path) {
+        return known.cutCorners(from, path);
     }
 
     private void feelAround(Stand from) {

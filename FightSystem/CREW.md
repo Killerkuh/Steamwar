@@ -26,6 +26,39 @@ On a dev server, `/gamemode` works in normal fights as well. In creative and spe
 and can go everywhere, to watch the bots. In survival everything is as usual again, you are also put back to where you were
 allowed to be. The next round starts in survival.
 
+While watching, these commands show what the bots do and why. Nobody else sees that.
+
+| Command | Meaning |
+|---|---|
+| `/crew view` | Shows a label above every bot with what it is doing, or hides everything again. |
+| `/crew view <bot>` | Also shows the details of this bot, or hides them again. Right-clicking the bot does the same. |
+| `/crew view all` | Shows the details of all bots, to see how they work together. Choosing a single bot afterwards only shows that one. |
+
+The label looks like this. Without a cannon there is only the name and what the bot is doing:
+
+```text
+SW.Bot3
+Main cannon
+-> Far
+TNT 14/40
+```
+
+The last line is green for work, yellow for settings, triggers and looking, blue for walking, orange for getting out of danger,
+and gray with the reason if the bot really has to wait. The pauses which only depend on its difficulty are not shown, the
+label keeps what it did last.
+
+The details of every bot have their own color, the same as its name in the label:
+
+- **Line:** The way of the bot, up to the plate where it will stand. Parts it has walked disappear at once. Small cubes are doors it opens and blocks it builds.
+- **Large cube:** The block it wants to click or look at, with a thin line from where the bot does that.
+- **Glass cubes with numbers:** What the bot is going to place and in which order, the lowest number is the next. The numbers
+  only begin with one again when the plan changes, for example because another bot joins or something fails. After a failure
+  all bots at a cannon follow the same order, then it is only shown once.
+- **Red cube:** What did not work, visible for five seconds. The label tells whether there was no way to it.
+
+Everything stays for about half a second longer than necessary, and so does the text of a bot which only waits for a moment.
+Otherwise it would flicker with fast bots.
+
 ## Files
 
 ```text

@@ -806,6 +806,53 @@ public class StationRun implements Task.Source {
     }
 
     /**
+     * @return the TNT and blocks the bot is going to place, in the order it does that if nothing changes. Everything if nobody
+     *         else is here, or if all of them follow the same order after a failure
+     */
+    List<Cell> getPlan(Object worker) {
+        Share share = shares.get(worker);
+        if (job == null || share == null || order == null) return List.of();
+
+        boolean everything = shares.size() == 1 || !attempts.isEmpty();
+        Predicate<Task> own = task -> task.action().isPlacing() && (everything || Objects.equals(group(task), share.group()));
+        Set<Task> early = pending().filter(this::isTooEarly).collect(Collectors.toSet());
+        // The one it is doing now comes first, and what would be in the way of others last
+        Comparator<Task> next = Comparator.<Task, Boolean>comparing(task -> !task.equals(share.task()))
+                .thenComparing(early::contains)
+                .thenComparing(task -> -layer(task))
+                .thenComparing(task -> attempts.getOrDefault(task.cell(), 0))
+                .thenComparing(task -> releases.getOrDefault(task.cell(), 0))
+                .thenComparing(Task::cell, boxes.order(!split.isEmpty()))
+                .thenComparing(task -> task.cell().distanceSquared(share.place()));
+        Stream<Task> current = pending().filter(task -> task.equals(share.task()) || !claimed.contains(task)).filter(own).sorted(next);
+        Stream<Task> later = steps.subList(step + 1, steps.size()).stream()
+                .flatMap(following -> following.actions().stream().map(action -> new Task(this, action, round)).filter(own).sorted(next));
+        return Stream.concat(current, later).map(Task::cell).filter(cell -> !loaded.contains(cell)).distinct().toList();
+    }
+
+    /**
+     * @return whether everything left has to wait until another chamber is loaded
+     */
+    boolean isWaitingForChamber() {
+        return !open.isEmpty() && open.stream().allMatch(this::isHiding);
+    }
+
+    /**
+     * @return the name of the current mode, null if there is none
+     */
+    String getMode() {
+        return job == null ? null : job.name();
+    }
+
+    int getTotalTnt() {
+        return job == null ? 0 : job.cells(Action.Kind.PLACE_TNT).size();
+    }
+
+    int getPlacedTnt() {
+        return getTotalTnt() - getMissing().size();
+    }
+
+    /**
      * @return the trigger of the current job, empty if there is none
      */
     public Optional<Cell> getTrigger() {

@@ -33,6 +33,7 @@ import de.steamwar.fightsystem.fight.Kit;
 import de.steamwar.fightsystem.states.FightState;
 import de.steamwar.sql.SchematicNode;
 import de.steamwar.sql.SteamwarUser;
+import lombok.AccessLevel;
 import lombok.Getter;
 import net.md_5.bungee.api.ChatMessageType;
 import org.bukkit.Bukkit;
@@ -177,6 +178,7 @@ public class CrewAI extends AI {
     @Getter
     private final BlockSupply blocks;
 
+    @Getter(AccessLevel.PACKAGE)
     private Crew crew;
     private BotBody body;
     private int cooldown = 0;
@@ -189,7 +191,12 @@ public class CrewAI extends AI {
     /** Cannons the bot knew no way to, and when to try again */
     private final Map<StationRun, Long> unreachable = new HashMap<>();
     private Task task;
+    /** Whether there was nothing to do the last time the bot thought about it */
+    private boolean idle = false;
     private List<Step> path;
+    /** What did not work the last time, null if there is nothing */
+    @Getter(AccessLevel.PACKAGE)
+    private Failure failure;
     private int replans;
     private int attempts;
     private int blockedTicks;
@@ -554,11 +561,46 @@ public class CrewAI extends AI {
         Action.Outcome outcome = work(now);
         if (outcome == null) return;
 
+        if (outcome == Action.Outcome.FAILED && !task.action().isLook()) failed(!task.action().isTouching() || !body.canTouch(task.cell()));
         Task finished = task;
         task = null;
         finished.source().report(finished, outcome, now);
         // Otherwise every task would take a tick longer
         if (cooldown == 0) nextTask(now);
+    }
+
+    /**
+     * @return whether it is only not fast enough to have already chosen what to do next
+     */
+    boolean isPausing() {
+        return task == null && !idle;
+    }
+
+    private void failed(boolean noWay) {
+        failure = new Failure(task.cell(), noWay, Bukkit.getCurrentTick());
+    }
+
+    /**
+     * @return the way the bot follows, empty if it stays where it is
+     */
+    List<Step> getPath() {
+        return path == null ? List.of() : List.copyOf(path);
+    }
+
+    /**
+     * @return where the bot is going to walk, including where it is now
+     */
+    List<Stand> getWay(Stand from) {
+        // Climbing out goes block by block
+        if (task != null && task.kind() == Action.Kind.ESCAPE) return Stream.concat(Stream.of(from), getPath().stream().map(Step::stand)).toList();
+        return body.way(from, getPath());
+    }
+
+    /**
+     * @return what the bot has to open or close on its way
+     */
+    List<Cell> getDoors(Stand from) {
+        return body.doors(from, getPath());
     }
 
     /**
@@ -611,6 +653,7 @@ public class CrewAI extends AI {
         if (task == null) task = crew.claim(this, now);
         if (task == null) task = idleTask(now);
         if (task == null) {
+            idle = true;
             body.turnRandomly();
             cooldown = crew.isAtWork(this) ? WAIT_TICKS : IDLE_TICKS;
             return;
@@ -674,6 +717,7 @@ public class CrewAI extends AI {
 
     private void begin(Task task) {
         this.task = task;
+        idle = false;
         path = null;
         replans = 0;
         attempts = 0;
@@ -824,6 +868,7 @@ public class CrewAI extends AI {
                 return null;
             }
             if (outcome == Action.Outcome.FAILED && !look && task.source() instanceof StationRun station && crew.leaveUnreached(this, station, task, isCutOff(stand, station))) {
+                failed(true);
                 // Says nothing about the cannon, others may get there
                 if (unreachable.put(station, now + WAY_RETRY_TICKS) == null) {
                     FightSystem.getPlugin().getLogger().info(() -> getEntity().getName() + " knows no way from " + getCell() + " to " + target + " in " + station);
@@ -1221,5 +1266,12 @@ public class CrewAI extends AI {
             cooldown = IDLE_TICKS;
         }
         return true;
+    }
+
+    /**
+     * @param cell what it was about
+     * @param noWay whether the bot did not even get there
+     */
+    record Failure(Cell cell, boolean noWay, long tick) {
     }
 }
