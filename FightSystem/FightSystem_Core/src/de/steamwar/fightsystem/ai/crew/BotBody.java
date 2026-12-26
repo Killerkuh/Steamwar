@@ -378,6 +378,14 @@ class BotBody {
         return touches(knowledge, stand, cell);
     }
 
+    /**
+     * @return whether the bot would get to where it can touch the cell if the other ones were empty
+     */
+    boolean wouldTouch(Stand from, Cell cell, Set<Cell> removed) {
+        BlockView opened = (x, y, z) -> removed.contains(new Cell(x, y, z)) ? BlockShape.EMPTY : knowledge.get(x, y, z);
+        return new Navigator(opened, changeable).find(from, cell, 0, stand -> touches(opened, stand, cell)) != null;
+    }
+
     static boolean touches(BlockView view, Stand stand, Cell cell) {
         // Asked for every place on the way
         if (stand.cell().distanceSquared(cell) > MAX_DISTANCE * MAX_DISTANCE) return false;

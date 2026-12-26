@@ -27,6 +27,7 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
 import java.util.*;
+import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
@@ -554,6 +555,35 @@ public class StationRun implements Task.Source {
         elevated.computeIfAbsent(task.cell(), key -> new HashSet<>()).add(boxes.get(nearest));
         shares.values().removeIf(share -> share.task().equals(task));
         putBack(task);
+        return true;
+    }
+
+    /**
+     * Nobody gets to the setting of the task because of loaded TNT, for example of another mode. Only what has to be is taken
+     * out, beginning with what is placed last, and nothing is placed again before all settings are done.
+     *
+     * @param reachable whether the bot gets to a block without certain TNT
+     * @return false if that would not help
+     */
+    boolean unloadFirst(Task task, BiPredicate<Cell, Set<Cell>> reachable, long now) {
+        if (!task.action().isSetting() || !claimed.contains(task) || !jobs.contains(job) || reloaded || !canUnload) return false;
+        if (!reachable.test(task.cell(), loaded) || reachable.test(task.cell(), Set.of())) return false;
+
+        List<Cell> tnt = loaded.stream().sorted(Comparator.comparingInt(cell -> order == null ? 0 : order.layer(cell))).toList();
+        List<Action> settings = pending().map(Task::action).filter(action -> action.isSetting() && reachable.test(action.cell(), loaded)).toList();
+        int amount = tnt.size();
+        for (int enough = 0; amount - enough > 1; ) {
+            int middle = (enough + amount) / 2;
+            Set<Cell> removed = Set.copyOf(tnt.subList(0, middle));
+            if (settings.stream().allMatch(setting -> reachable.test(setting.cell(), removed))) {
+                amount = middle;
+            } else {
+                enough = middle;
+            }
+        }
+        reloaded = true;
+        steps.addAll(step, List.of(Job.Step.of(Action.Kind.UNLOAD, tnt.subList(0, amount)), new Job.Step(0, settings)));
+        enter(step, now);
         return true;
     }
 

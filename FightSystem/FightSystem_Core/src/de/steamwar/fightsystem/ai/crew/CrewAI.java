@@ -803,6 +803,10 @@ public class CrewAI extends AI {
                 replans = 0;
                 return null;
             }
+            if (outcome == Action.Outcome.FAILED && task.source() instanceof StationRun station && station.unloadFirst(task, (cell, removed) -> body.wouldTouch(stand, cell, removed), now)) {
+                task = null;
+                return null;
+            }
             if (outcome == Action.Outcome.FAILED && ready) {
                 // Maybe the bot needs what the others are about to place
                 path = null;

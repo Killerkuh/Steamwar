@@ -1523,6 +1523,39 @@ public class CrewWorkTest {
     }
 
     @Test
+    public void takesOutTntInTheWayOfASetting() {
+        Cell repeater = new Cell(5, 5, 5);
+        Action change = new Action(Kind.CHANGE, repeater, "delay=2");
+        List<Cell> tnt = cells("1,0,0 2,0,0 3,0,0 4,0,0");
+        List<Action> actions = Stream.concat(Stream.of(change), tnt.stream().map(cell -> new Action(Kind.PLACE_TNT, cell))).toList();
+        LoadOrder order = new LoadOrder(cell -> true, new Stand(HERE, 1), Set.of());
+        for (int i = 0; i < 4; i++) order.put(tnt.get(i), 4 - i);
+
+        StationRun run = station(job(new Job.Step(0, actions), FIRE));
+        tnt.forEach(cell -> run.loadedByPlayer(cell, 0));
+        Task setting = run.claim(600, "bot", HERE, true, job -> order);
+        assertEquals(repeater, setting.cell());
+        assertFalse("Something else is wrong", run.unloadFirst(setting, (cell, removed) -> false, 600));
+        assertFalse("The TNT is not in the way", run.unloadFirst(setting, (cell, removed) -> true, 600));
+        // The last two block the way
+        assertTrue(run.unloadFirst(setting, (cell, removed) -> removed.containsAll(tnt.subList(2, 4)), 600));
+
+        Set<Cell> out = new HashSet<>();
+        for (int i = 0; i < 2; i++) {
+            Task task = run.claim(600, "bot", HERE, true, job -> order);
+            assertEquals(Kind.UNLOAD, task.kind());
+            out.add(task.cell());
+            run.report(task, Action.Outcome.DONE, 600);
+        }
+        assertEquals(Set.copyOf(tnt.subList(2, 4)), out);
+        Task again = run.claim(600, "bot", HERE, true, job -> order);
+        assertEquals(repeater, again.cell());
+        Task other = run.claim(600, "other", HERE, true, job -> order);
+        assertTrue("Nothing is placed before the setting is done", other == null || run.isAhead(other));
+        assertFalse("Only once", run.unloadFirst(again, (cell, removed) -> !removed.isEmpty(), 600));
+    }
+
+    @Test
     public void cannonsWithoutTriggerHaveAnExit() {
         Job job = job(placeTnt("1,0,0 2,0,0"), placeTnt("3,0,0"));
         assertEquals("The TNT which fires it", Optional.of(C), job.exit());

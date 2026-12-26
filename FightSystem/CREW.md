@@ -394,6 +394,8 @@ recorded flight are always used. If a cannon has no other mode at the moment, it
 - If TNT cannot be reached because something was loaded too early, for example after a bot had to leave its half or by a mode
   which was given up, the bots take that out once and load it again in the right order, before they give up the mode. That
   can also be TNT of another chamber.
+- If loaded TNT is in the way of a setting, the bots take out as little of it as possible, change all settings, and only then
+  load again. They try that once per shot.
 - TNT of another mode which is already where it should be is skipped, also if it cannot be reached anymore.
 - Bots reach through the open part of stairs, slabs and similar blocks, like a player.
 - If a full chamber would be in the way of another one, the bots only load what is below their feet there, then the other
