@@ -49,6 +49,9 @@ dependencies {
     compileOnly(libs.netty)
 
     implementation(libs.luaj)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.paperapi)
     // implementation(files("$projectDir/../libs/YAPION-SNAPSHOT.jar"))
 }
 
