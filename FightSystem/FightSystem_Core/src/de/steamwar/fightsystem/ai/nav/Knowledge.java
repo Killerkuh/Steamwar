@@ -57,6 +57,15 @@ public class Knowledge implements BlockView {
     }
 
     /**
+     * Whatever is in the way may be gone by now, like pistons which have moved back. Holes and water stay known.
+     */
+    public void forgetPlaced() {
+        for (int i = 0; i < changes.length; i++) {
+            if (changes[i] != null && changes[i].carries()) changes[i] = null;
+        }
+    }
+
+    /**
      * Looks along a line and learns every block up to the first one blocking the sight. Ends at the border of the own area.
      */
     public void look(BlockView world, double fromX, double fromY, double fromZ, double toX, double toY, double toZ) {

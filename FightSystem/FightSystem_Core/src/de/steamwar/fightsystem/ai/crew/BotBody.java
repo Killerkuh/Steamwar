@@ -490,6 +490,10 @@ class BotBody {
         cells.forEach(knowledge::forgetPlaced);
     }
 
+    void forgetPlaced() {
+        knowledge.forgetPlaced();
+    }
+
     /**
      * @return whether something is there as far as the bot knows
      */

@@ -221,7 +221,7 @@ public class CrewAI extends AI {
     private final Deque<Cell> scaffold = new ArrayDeque<>();
     /** Whether to leave the cannon before triggering it */
     private boolean avoidCannon;
-    /** Whether the bot has already thought about which TNT may be gone, because it found no way */
+    /** Whether the bot has already thought about what may not be in the way anymore, because it found no way */
     private boolean recalled;
     /** Where the others are or go to, so that not everybody ends up at the same place */
     private Set<Cell> occupied = Set.of();
@@ -508,10 +508,12 @@ public class CrewAI extends AI {
 
             // What protected it may be gone
             ignited.forEach(body::lookAt);
+            // Further down it would only get into the cannon and be stuck there
+            Predicate<Stand> notBelow = goal -> goal.feet() >= stand.feet() - HEIGHT_TOLERANCE;
             List<Predicate<Stand>> refuges = List.of(
                     goal -> BotBody.distance(goal.feetCell(), ignited) >= SAFE_DISTANCE,
                     goal -> BotBody.distance(goal.feetCell(), ignited) >= BotBody.BLAST,
-                    goal -> body.expectsToBeCovered(goal, ignited)
+                    goal -> notBelow.test(goal) && body.expectsToBeCovered(goal, ignited)
             );
             if (refuges.stream().limit(refuge + 1L).anyMatch(safe -> safe.test(stand))) {
                 cooldown = WAIT_TICKS;
@@ -519,9 +521,17 @@ public class CrewAI extends AI {
             }
             if (++replans > MAX_REPLANS) return Action.Outcome.FAILED;
 
-            while (refuge < refuges.size() && (path = findPath(stand, refuges.get(refuge))) == null) refuge++;
+            while (refuge < refuges.size() && (path = findPath(stand, refuges.get(refuge))) == null) {
+                refuge++;
+                if (refuge < refuges.size() - 1 || recalled) continue;
+
+                // Rather checks whether the way out is still closed before it takes cover
+                recalled = true;
+                body.forgetPlaced();
+                refuge = 0;
+            }
             double distance = BotBody.distance(stand.feetCell(), ignited) + FLEE_DISTANCE;
-            if (path == null) path = findPath(stand, goal -> BotBody.distance(goal.feetCell(), ignited) >= distance);
+            if (path == null) path = findPath(stand, goal -> notBelow.test(goal) && BotBody.distance(goal.feetCell(), ignited) >= distance);
             if (path == null || path.isEmpty()) return Action.Outcome.FAILED;
         }
         return follow(body.step(stand, path.getFirst()));
@@ -784,9 +794,9 @@ public class CrewAI extends AI {
                 return Action.Outcome.UNNECESSARY;
             }
             if (outcome == Action.Outcome.FAILED && !recalled && task.source() instanceof StationRun) {
-                // TNT which has already left would be in the way
+                // TNT which has already left would be in the way, or anything else which only was there for a moment
                 recalled = true;
-                body.forgetPlaced(crew.emptyTnt());
+                body.forgetPlaced();
                 path = null;
                 replans = 0;
                 return null;
@@ -803,15 +813,10 @@ public class CrewAI extends AI {
                 replans = 0;
                 return null;
             }
+            // Maybe the bot needs what the others are about to place
+            if (outcome == Action.Outcome.FAILED && ready && approach(stand, (StationRun) task.source())) return null;
             if (outcome == Action.Outcome.FAILED && task.source() instanceof StationRun station && station.unloadFirst(task, (cell, removed) -> body.wouldTouch(stand, cell, removed), now)) {
                 task = null;
-                return null;
-            }
-            if (outcome == Action.Outcome.FAILED && ready) {
-                // Maybe the bot needs what the others are about to place
-                path = null;
-                replans = 0;
-                cooldown = READY_TICKS;
                 return null;
             }
             if (outcome == Action.Outcome.FAILED && task.source() instanceof StationRun station && station.loadFirst(task)) {
@@ -859,6 +864,24 @@ public class CrewAI extends AI {
         if (outcome == null && task != null && task.kind() == Action.Kind.CHANGE) cooldown = difficulty.workTicks / 2;
         body.learn(target);
         return outcome;
+    }
+
+    /**
+     * There is no way to the place of the task yet, so the bot goes to the trigger instead of waiting somewhere else.
+     *
+     * @return false if it does not get there either
+     */
+    private boolean approach(Stand stand, StationRun station) {
+        path = null;
+        replans = 0;
+        Cell trigger = station.getExit().orElse(null);
+        if (trigger != null && threats.isEmpty() && !crew.isWorkingAt(this, station) && !body.canTouch(trigger)) {
+            path = findPath(stand, goal -> body.expectsToTouch(goal, trigger));
+            if (path == null) return false;
+            if (!path.isEmpty()) return true;
+        }
+        cooldown = READY_TICKS;
+        return true;
     }
 
     /**

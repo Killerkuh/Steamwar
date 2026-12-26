@@ -421,6 +421,22 @@ public class LoadOrderTest {
     }
 
     @Test
+    public void looksAgainWhetherTheWayIsStillClosed() {
+        Knowledge knowledge = new Knowledge(new MachineMap(new Region(-1, -3, -1, 14, 7, 4), tunnel(12)));
+        Navigator navigator = new Navigator(knowledge, cell -> false);
+        Cell end = new Cell(12, 0, 0);
+        // A piston, and a hole in the ceiling
+        knowledge.learn(6, 1, 0, BlockShape.SOLID);
+        knowledge.learn(6, 2, 0, BlockShape.SOLID);
+        knowledge.learn(3, 3, 0, BlockShape.EMPTY);
+        assertNull(navigator.find(START, end, 0, stand -> stand.cell().equals(end)));
+
+        knowledge.forgetPlaced();
+        assertNotNull(navigator.find(START, end, 0, stand -> stand.cell().equals(end)));
+        assertSame("Holes stay known", BlockShape.EMPTY, knowledge.get(3, 3, 0));
+    }
+
+    @Test
     public void breaksTntToGetOut() {
         BlockView tunnel = tunnel(12);
         Set<Cell> tnt = new HashSet<>(box("3,1,0", "3,2,0"));

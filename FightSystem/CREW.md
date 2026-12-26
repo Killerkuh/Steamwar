@@ -424,7 +424,9 @@ explosion. The way there has to lead them out of the blast before the TNT explod
 goes for the way to a TNT chest. A bot which is the only one at a cannon with TNT in it does not leave it for another one.
 
 Otherwise they run to a safe place and wait there until the TNT is gone, or until there is something to do elsewhere. If there is no way to such a place, 9 blocks have to be enough, then a
-place behind something, and otherwise they at least get further away. A bot which has to trigger the same cannon again first
+place behind something, and otherwise they at least get further away. For those two they never go further down, for example
+onto a ladder into the cannon. Before they take cover, and before they give up on finding a way, they no longer rely on
+obstacles they have seen earlier, like pistons, and go there to look again. A bot which has to trigger the same cannon again first
 stays until about two seconds before the TNT explodes. TNT behind a wall does not hurt anybody, so they ignore it.
 
 A bot which sees the TNT of the cannon ignite knows that it has fired, no matter who triggered it. It has to be within 16
@@ -501,7 +503,8 @@ Modes which were given up are tried again after a repair. TNT is not part of it,
 - A mode is never loaded by more bots than there are chambers and slices to cut them into. All others go to other cannons. A slice
   has at least 4 TNT, and bots which get new TNT leave their place to somebody else after a few seconds.
 - If nothing can be split, they load together: while one places a TNT, the others already go to where the next ones belong and place them as soon as it
-  is their turn. The order stays the same as for a single bot, so nobody blocks the way of the others.
+  is their turn. The order stays the same as for a single bot, so nobody blocks the way of the others. If there is no way to that
+  place yet, they already go to the trigger instead of waiting where they are.
 - As soon as a TNT cannot be placed, they go back to the order for a single bot, and everybody may try it.
 - The same is done over a `WAIT`, or while the last setting of a `VOLATILE` mode is changed. Nobody gets ready for the trigger or
   the last TNT of an automatic cannon, that would be too dangerous.
