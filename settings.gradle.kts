@@ -52,8 +52,8 @@ dependencyResolutionManagement {
                     val swProps = Properties()
                     swProps.load(rootDir.resolve("steamwar.properties").inputStream())
 
-                    username = swProps.getProperty("maven.username")
-                    password = swProps.getProperty("maven.password")
+                    username = swProps.getProperty("gpr.user")
+                    password = swProps.getProperty("gpr.key")
                 }
 
             content {
