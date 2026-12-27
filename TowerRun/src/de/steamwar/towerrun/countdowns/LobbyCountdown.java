@@ -32,7 +32,7 @@ import org.bukkit.Sound;
 
 import java.util.EnumSet;
 
-import static de.steamwar.message.MessageBundle.arg;
+import static de.steamwar.message.MessageBundle.number;
 
 @Getter
 @Linked
@@ -63,7 +63,7 @@ public class LobbyCountdown extends Countdown {
 
     @Override
     void run() {
-        TowerRun.getMessages().sendActionBar("GAME_STARTING", Audience.audience(Bukkit.getOnlinePlayers()), arg("seconds", time));
+        TowerRun.getMessages().sendActionBar("GAME_STARTING", Audience.audience(Bukkit.getOnlinePlayers()), number("seconds", time));
         if (time < 10) {
             Bukkit.getOnlinePlayers().forEach(player -> player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 1, 1));
         }

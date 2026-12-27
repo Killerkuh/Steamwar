@@ -101,7 +101,7 @@ public class MyClass implements Enable {
 - Every key goes in the base `.properties` (English). The `_de` file only holds keys whose text differs (#465).
 - **Parameterise** with `{0}` (old `Message` and `Chatter`) or a named placeholder (`MessageBundle`) instead of one key per value.
 - When you remove a feature, remove its keys too.
-- **New modules use `MessageBundle`** (CommonCore) with MiniMessage templates and named placeholders such as `<player>` instead of `§` and `{0}`. Pass values with `arg("player", name)` and check the files with `MessageBundleAssertions` in a test. TowerRun is the example, the other modules still use the old `Message` or `Chatter` until they are migrated (#704).
+- **New modules use `MessageBundle`** (CommonCore) with MiniMessage templates and named placeholders such as `<player>` instead of `§` and `{0}`. Pass values with `arg("player", name)`, `number`, `date` or `choice` and check the files with `MessageBundleAssertions` in a test. TowerRun is the example, the other modules still use the old `Message` or `Chatter` until they are migrated (#704).
 
 ### Configuration
 

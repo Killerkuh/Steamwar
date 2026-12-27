@@ -32,7 +32,7 @@ import org.bukkit.Sound;
 import java.util.EnumSet;
 import java.util.Objects;
 
-import static de.steamwar.message.MessageBundle.arg;
+import static de.steamwar.message.MessageBundle.number;
 
 @Linked
 public class EndCountdown extends Countdown {
@@ -73,6 +73,6 @@ public class EndCountdown extends Countdown {
 
     @Override
     void run() {
-        TowerRun.getMessages().sendActionBar(RESETS ? "SERVER_RESET" : "SERVER_STOPPING", Audience.audience(Bukkit.getOnlinePlayers()), arg("seconds", time));
+        TowerRun.getMessages().sendActionBar(RESETS ? "SERVER_RESET" : "SERVER_STOPPING", Audience.audience(Bukkit.getOnlinePlayers()), number("seconds", time));
     }
 }

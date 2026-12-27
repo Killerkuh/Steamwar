@@ -27,11 +27,14 @@ import net.kyori.adventure.text.minimessage.Context;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.tag.Tag;
 import net.kyori.adventure.text.minimessage.tag.resolver.ArgumentQueue;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.PropertyResourceBundle;
 import java.util.Set;
 import java.util.TreeSet;
@@ -49,12 +52,13 @@ public final class MessageBundleAssertions {
     /**
      * Asserts that all templates only use tags known to {@link MessageBundle} and the given placeholders, and that
      * translations only contain keys of the base file and use the same placeholders.
+     * The placeholders need an example value, such as {@code arg("player", "Test")}, which checks their patterns too.
      * Literal angle brackets have to be escaped, which is {@code \\<} in a .properties file.
      */
-    public static void assertValid(String name, ClassLoader classLoader, Set<String> placeholders, String... translations) throws IOException {
+    public static void assertValid(String name, ClassLoader classLoader, List<TagResolver> placeholders, String... translations) throws IOException {
         PropertyResourceBundle base = load(name, classLoader);
-        Set<String> allowed = new TreeSet<>(placeholders);
-        if (base.containsKey(MessageBundle.PREFIX_KEY)) allowed.add("prefix");
+        List<TagResolver> allowed = new ArrayList<>(placeholders);
+        if (base.containsKey(MessageBundle.PREFIX_KEY)) allowed.add(Placeholder.component("prefix", Component.empty()));
 
         base.keySet().forEach(key -> usedPlaceholders(name, base, key, allowed));
 
@@ -77,7 +81,7 @@ public final class MessageBundleAssertions {
         }
     }
 
-    private static Set<String> usedPlaceholders(String name, PropertyResourceBundle bundle, String key, Set<String> allowed) {
+    private static Set<String> usedPlaceholders(String name, PropertyResourceBundle bundle, String key, List<TagResolver> allowed) {
         String template = bundle.getString(key);
         assertFalse(name + ": " + key + " contains a legacy \u00a7: " + template, template.contains("\u00a7"));
 
@@ -85,16 +89,19 @@ public final class MessageBundleAssertions {
         TagResolver recorder = new TagResolver() {
             @Override
             public Tag resolve(String tag, ArgumentQueue arguments, Context context) {
-                if (!has(tag) || arguments.hasNext()) return null;
+                if (!has(tag)) return null;
+                TagResolver placeholder = allowed.stream().filter(resolver -> resolver.has(tag)).findFirst().orElseThrow();
                 used.add(tag);
-                // Placeholder.styling is closed like a color, the prefix can't be
-                return tag.equals("prefix") ? Tag.selfClosingInserting(Component.empty()) : Tag.styling();
+                Tag result = placeholder instanceof MessageBundle.Choice
+                        ? allCases(arguments, context)
+                        : placeholder.resolve(tag, arguments, context);
+                return arguments.hasNext() ? null : result;
             }
 
             @Override
             public boolean has(String tag) {
                 // MessageBundle parses the prefix without any placeholders
-                return allowed.contains(tag) && !key.equals(MessageBundle.PREFIX_KEY);
+                return allowed.stream().anyMatch(resolver -> resolver.has(tag)) && !key.equals(MessageBundle.PREFIX_KEY);
             }
         };
 
@@ -108,5 +115,11 @@ public final class MessageBundleAssertions {
                     part instanceof TextComponent text && text.content().contains("<"));
         }
         return used;
+    }
+
+    private static Tag allCases(ArgumentQueue arguments, Context context) {
+        return Tag.selfClosingInserting(Component.textOfChildren(MessageBundle.Choice.cases(arguments, context).values().stream()
+                .map(context::deserialize)
+                .toArray(Component[]::new)));
     }
 }

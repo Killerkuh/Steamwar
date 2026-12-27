@@ -23,12 +23,17 @@ import de.steamwar.message.MessageBundleAssertions;
 import org.junit.Test;
 
 import java.io.IOException;
-import java.util.Set;
+import java.util.List;
+
+import static de.steamwar.message.MessageBundle.arg;
+import static de.steamwar.message.MessageBundle.number;
 
 public class MessagesTest {
 
     @Test
     public void messagesAreValid() throws IOException {
-        MessageBundleAssertions.assertValid("TowerRun", getClass().getClassLoader(), Set.of("player", "seconds", "time"), "de");
+        MessageBundleAssertions.assertValid("TowerRun", getClass().getClassLoader(), List.of(
+                arg("player", "Test"), number("seconds", 10), arg("time", "10:00")
+        ), "de");
     }
 }

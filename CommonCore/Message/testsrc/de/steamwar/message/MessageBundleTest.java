@@ -26,10 +26,11 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.junit.Test;
 
 import java.io.IOException;
+import java.time.LocalDate;
+import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 
-import static de.steamwar.message.MessageBundle.arg;
+import static de.steamwar.message.MessageBundle.*;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
@@ -68,12 +69,37 @@ public class MessageBundleTest {
     }
 
     @Test
+    public void formatsInTheLanguageOfTheViewer() {
+        assertEquals("1,234.5 1234.50", plain(messages.parse("PRICE", Locale.ENGLISH, number("price", 1234.5))));
+        assertEquals("1.234,5 1234,50", plain(messages.parse("PRICE", Locale.GERMAN, number("price", 1234.5))));
+        assertEquals("3. March 2026", plain(messages.parse("DATE", Locale.ENGLISH, date("date", LocalDate.of(2026, 3, 3)))));
+        assertEquals("3. M\u00e4rz 2026", plain(messages.parse("DATE", Locale.GERMAN, date("date", LocalDate.of(2026, 3, 3)))));
+    }
+
+    @Test
+    public void choosesTextByNumber() {
+        assertEquals("nobody", players(-1));
+        assertEquals("nobody", players(0));
+        assertEquals("it's one player", players(1));
+        assertEquals("1.234 players", players(1234));
+    }
+
+    private String players(int count) {
+        return plain(messages.parse("PLAYERS", Locale.GERMAN, choice("players", count), number("price", count)));
+    }
+
+    @Test
     public void assertionsFindBrokenTemplates() throws IOException {
         assertValid("de");
         assertInvalid("legacy", "contains a legacy");
         assertInvalid("tag", "unknown or broken tag");
         assertInvalid("placeholder", "uses other placeholders");
         assertInvalid("key", "missing in the base file");
+        assertInvalid("number", "unknown or broken tag");
+        assertInvalid("date", "unknown or broken tag");
+        assertInvalid("choice", "unknown or broken tag");
+        assertInvalid("limit", "unknown or broken tag");
+        assertInvalid("argument", "unknown or broken tag");
     }
 
     private void assertInvalid(String translation, String expectedError) {
@@ -82,7 +108,9 @@ public class MessageBundleTest {
     }
 
     private void assertValid(String translation) throws IOException {
-        MessageBundleAssertions.assertValid("Valid", getClass().getClassLoader(), Set.of("player"), translation);
+        MessageBundleAssertions.assertValid("Valid", getClass().getClassLoader(), List.of(
+                arg("player", "Test"), number("price", 1), date("date", LocalDate.EPOCH), choice("players", 1)
+        ), translation);
     }
 
     private static String plain(Component component) {
