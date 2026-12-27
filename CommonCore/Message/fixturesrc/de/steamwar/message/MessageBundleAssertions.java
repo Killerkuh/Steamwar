@@ -101,7 +101,8 @@ public final class MessageBundleAssertions {
                                 ? allCases(arguments, context)
                                 : withoutValue(placeholder.resolve(tag, arguments, context));
                         if (result == null || arguments.hasNext()) continue;
-                        used.add(tag);
+                        // Translations have to use the same kind of value, not only the same name
+                        used.add(tag + " (example " + allowed.indexOf(placeholder) + ")");
                         return result;
                     } catch (ParsingException e) {
                         // Another key can use the same name for another kind of value
@@ -131,7 +132,7 @@ public final class MessageBundleAssertions {
 
     // Example values can contain a <, which must not be mistaken for a broken tag
     private static Tag withoutValue(Tag tag) {
-        return tag instanceof Inserting ? Tag.selfClosingInserting(Component.empty()) : tag;
+        return tag instanceof Inserting inserting && !inserting.allowsChildren() ? Tag.selfClosingInserting(Component.empty()) : tag;
     }
 
     private static Tag allCases(ArgumentQueue arguments, Context context) {

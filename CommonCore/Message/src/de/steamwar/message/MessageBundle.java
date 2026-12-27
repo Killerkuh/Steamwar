@@ -103,10 +103,15 @@ public class MessageBundle {
     public static TagResolver number(String name, Number value) {
         return TagResolver.resolver(name, (arguments, context) -> {
             Locale locale = locale(context);
+            String pattern = arguments.hasNext() ? arguments.pop().value() : null;
+            // DecimalFormat takes any text as pattern, such as the one of a date
+            if (pattern != null && !pattern.contains("0") && !pattern.contains("#")) {
+                throw context.newException("Number pattern without digits: " + pattern);
+            }
             try {
-                NumberFormat format = arguments.hasNext()
-                        ? new DecimalFormat(arguments.pop().value(), DecimalFormatSymbols.getInstance(locale))
-                        : NumberFormat.getInstance(locale);
+                NumberFormat format = pattern == null
+                        ? NumberFormat.getInstance(locale)
+                        : new DecimalFormat(pattern, DecimalFormatSymbols.getInstance(locale));
                 return Tag.selfClosingInserting(Component.text(format.format(value)));
             } catch (IllegalArgumentException e) {
                 throw context.newException(e.getMessage());
