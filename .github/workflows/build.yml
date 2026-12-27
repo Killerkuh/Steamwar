@@ -1,0 +1,72 @@
+
+name: SteamWar Build & Release
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build SteamWar
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Build
+        uses: ./.gitea/actions/setup-build
+        with:
+          maven-credentials: ${{ secrets.SW_MAVEN_CREDENTIALS }}
+
+      - name: Build all projects
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ./gradlew clean build \
+            --no-daemon \
+            --build-cache \
+            -PrefreshDynamicVersions
+
+      - name: Collect JAR files
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mkdir -p release-assets
+
+          while IFS= read -r -d '' file; do
+            name="${file#./}"
+            name="${name//\//__}"
+
+            cp "$file" "release-assets/$name"
+            echo "Added: $name"
+          done < <(
+            find . -type f \
+              -path '*/build/libs/*.jar' \
+              ! -name '*-sources.jar' \
+              ! -name '*-javadoc.jar' \
+              -print0
+          )
+
+          if ! compgen -G "release-assets/*.jar" > /dev/null; then
+            echo "No JAR files found!"
+            exit 1
+          fi
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: SteamWar Build #${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          generate_release_notes: true
+          files: release-assets/*.jar
+          fail_on_unmatched_files: true
+          make_latest: true
