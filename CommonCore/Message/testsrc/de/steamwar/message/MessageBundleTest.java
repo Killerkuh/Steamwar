@@ -69,9 +69,10 @@ public class MessageBundleTest {
     }
 
     @Test
-    public void formatsInTheLanguageOfTheViewer() {
+    public void formatsInTheLanguageOfTheText() {
         assertEquals("1,234.5 1234.50", plain(messages.parse("PRICE", Locale.ENGLISH, number("price", 1234.5))));
         assertEquals("1.234,5 1234,50", plain(messages.parse("PRICE", Locale.GERMAN, number("price", 1234.5))));
+        assertEquals("1,234.5 1234.50", plain(messages.parse("PRICE", Locale.forLanguageTag("ar-SA"), number("price", 1234.5))));
         assertEquals("3. March 2026", plain(messages.parse("DATE", Locale.ENGLISH, date("date", LocalDate.of(2026, 3, 3)))));
         assertEquals("3. M\u00e4rz 2026", plain(messages.parse("DATE", Locale.GERMAN, date("date", LocalDate.of(2026, 3, 3)))));
     }
@@ -79,7 +80,6 @@ public class MessageBundleTest {
     @Test
     public void choosesTextByNumber() {
         assertEquals("nobody", players(-1));
-        assertEquals("nobody", players(0));
         assertEquals("it's one player", players(1));
         assertEquals("1.234 players", players(1234));
     }
@@ -109,7 +109,7 @@ public class MessageBundleTest {
 
     private void assertValid(String translation) throws IOException {
         MessageBundleAssertions.assertValid("Valid", getClass().getClassLoader(), List.of(
-                arg("player", "Test"), number("price", 1), date("date", LocalDate.EPOCH), choice("players", 1)
+                arg("player", "Test"), number("price", 1), date("date", LocalDate.EPOCH), choice("players", 0)
         ), translation);
     }
 

@@ -52,7 +52,7 @@ import java.util.TreeMap;
  * which inserts the {@value #PREFIX_KEY} key of the bundle. Values are passed with {@link #arg},
  * {@link #number}, {@link #date} and {@link #choice}.
  * They are not replaced inside of {@code <click>} arguments. For a dynamic command use
- * {@link net.kyori.adventure.text.minimessage.tag.resolver.Placeholder#styling Placeholder.styling}.
+ * {@link Placeholder#styling Placeholder.styling}.
  */
 public class MessageBundle {
 
@@ -97,7 +97,7 @@ public class MessageBundle {
     }
 
     /**
-     * Number in the format of the viewer's language. {@code <name>} uses the default format,
+     * Number in the format of the language the template is written in. {@code <name>} uses the default format,
      * {@code <name:'0.00'>} a {@link DecimalFormat} pattern.
      */
     public static TagResolver number(String name, Number value) {
@@ -115,7 +115,7 @@ public class MessageBundle {
     }
 
     /**
-     * Date or time in the viewer's language, {@code <name:'dd.MM.yyyy HH:mm'>} with a {@link DateTimeFormatter} pattern.
+     * Date or time in the language the template is written in, {@code <name:'dd.MM.yyyy HH:mm'>} with a {@link DateTimeFormatter} pattern.
      * The value needs all fields of the pattern, so convert an {@link java.time.Instant} to a time zone first.
      */
     public static TagResolver date(String name, TemporalAccessor value) {
@@ -130,8 +130,9 @@ public class MessageBundle {
     }
 
     /**
-     * Text depending on a number, {@code <name:"0#no players|1#one player|2#<count> players">}. The last case whose
-     * limit is not above the number is used, the first one for smaller numbers. Cases can contain tags.
+     * Text depending on a number, {@code <name:"0#no players|1#one player|2#<count> players">}. The case with the
+     * highest limit that is not above the number is used, the lowest one for smaller numbers.
+     * Cases can contain tags, but no {@code |}.
      */
     public static TagResolver choice(String name, Number value) {
         return new Choice(name, value);
@@ -155,12 +156,15 @@ public class MessageBundle {
 
         static NavigableMap<Double, String> cases(ArgumentQueue arguments, Context context) {
             NavigableMap<Double, String> cases = new TreeMap<>();
-            for (String part : arguments.popOr("Choice pattern expected").value().split("\\|")) {
+            for (String part : arguments.popOr("Choice pattern expected").value().split("\\|", -1)) {
                 String[] limitAndText = part.split("#", 2);
+                if (limitAndText.length != 2) throw context.newException("Choice case without limit: " + part);
                 try {
-                    cases.put(Double.valueOf(limitAndText[0]), limitAndText[1]);
-                } catch (NumberFormatException | ArrayIndexOutOfBoundsException e) {
-                    throw context.newException("Choice case without limit: " + part);
+                    if (cases.put(Double.valueOf(limitAndText[0]), limitAndText[1]) != null) {
+                        throw context.newException("Choice limit used twice: " + part);
+                    }
+                } catch (NumberFormatException e) {
+                    throw context.newException("Choice limit is not a number: " + part);
                 }
             }
             return cases;
@@ -171,7 +175,9 @@ public class MessageBundle {
         ResourceBundle bundle = ResourceBundle.getBundle(name, locale, classLoader, NO_FALLBACK);
         TagResolver prefix = TagResolver.resolver("prefix", (arguments, context) ->
                 Tag.selfClosingInserting(MINI_MESSAGE.deserialize(bundle.getString(PREFIX_KEY))));
-        Pointers pointers = Pointers.builder().withStatic(Identity.LOCALE, locale).build();
+        // Numbers and dates have to match the text, which is English for viewers without a translation
+        Locale language = bundle.getLocale().equals(Locale.ROOT) ? Locale.ENGLISH : bundle.getLocale();
+        Pointers pointers = Pointers.builder().withStatic(Identity.LOCALE, language).build();
         Pointered target = new Pointered() {
             @Override
             public Pointers pointers() {

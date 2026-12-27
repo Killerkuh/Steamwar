@@ -25,6 +25,8 @@ import net.kyori.adventure.text.ComponentIteratorType;
 import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.minimessage.Context;
 import net.kyori.adventure.text.minimessage.MiniMessage;
+import net.kyori.adventure.text.minimessage.ParsingException;
+import net.kyori.adventure.text.minimessage.tag.Inserting;
 import net.kyori.adventure.text.minimessage.tag.Tag;
 import net.kyori.adventure.text.minimessage.tag.resolver.ArgumentQueue;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
@@ -53,6 +55,7 @@ public final class MessageBundleAssertions {
      * Asserts that all templates only use tags known to {@link MessageBundle} and the given placeholders, and that
      * translations only contain keys of the base file and use the same placeholders.
      * The placeholders need an example value, such as {@code arg("player", "Test")}, which checks their patterns too.
+     * A name that stands for different kinds of values needs an example for each of them.
      * Literal angle brackets have to be escaped, which is {@code \\<} in a .properties file.
      */
     public static void assertValid(String name, ClassLoader classLoader, List<TagResolver> placeholders, String... translations) throws IOException {
@@ -90,12 +93,21 @@ public final class MessageBundleAssertions {
             @Override
             public Tag resolve(String tag, ArgumentQueue arguments, Context context) {
                 if (!has(tag)) return null;
-                TagResolver placeholder = allowed.stream().filter(resolver -> resolver.has(tag)).findFirst().orElseThrow();
-                used.add(tag);
-                Tag result = placeholder instanceof MessageBundle.Choice
-                        ? allCases(arguments, context)
-                        : placeholder.resolve(tag, arguments, context);
-                return arguments.hasNext() ? null : result;
+                for (TagResolver placeholder : allowed) {
+                    if (!placeholder.has(tag)) continue;
+                    arguments.reset();
+                    try {
+                        Tag result = placeholder instanceof MessageBundle.Choice
+                                ? allCases(arguments, context)
+                                : withoutValue(placeholder.resolve(tag, arguments, context));
+                        if (result == null || arguments.hasNext()) continue;
+                        used.add(tag);
+                        return result;
+                    } catch (ParsingException e) {
+                        // Another key can use the same name for another kind of value
+                    }
+                }
+                return null;
             }
 
             @Override
@@ -115,6 +127,11 @@ public final class MessageBundleAssertions {
                     part instanceof TextComponent text && text.content().contains("<"));
         }
         return used;
+    }
+
+    // Example values can contain a <, which must not be mistaken for a broken tag
+    private static Tag withoutValue(Tag tag) {
+        return tag instanceof Inserting ? Tag.selfClosingInserting(Component.empty()) : tag;
     }
 
     private static Tag allCases(ArgumentQueue arguments, Context context) {
