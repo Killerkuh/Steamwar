@@ -29,8 +29,6 @@ pluginManagement {
 
 rootProject.name = "SteamWar"
 
-private val isInCi by lazy { Os.isFamily(Os.FAMILY_UNIX) && ProcessBuilder("hostname").start().inputStream.bufferedReader().readText().startsWith("steamwar.de") }
-
 dependencyResolutionManagement {
     repositories {
         maven {
@@ -49,10 +47,7 @@ dependencyResolutionManagement {
         }
 
         maven {
-            if (isInCi) {
-                url = URI("file:///var/www/maven/")
-            } else {
-                url = URI("https://maven.steamwar.de/")
+                url = URI("https://maven.pkg.github.com/Killerkuh/SW-Dependencys/")
                 credentials {
                     val swProps = Properties()
                     swProps.load(rootDir.resolve("steamwar.properties").inputStream())
@@ -60,7 +55,6 @@ dependencyResolutionManagement {
                     username = swProps.getProperty("maven.username")
                     password = swProps.getProperty("maven.password")
                 }
-            }
 
             content {
                 includeGroup("de.steamwar")
