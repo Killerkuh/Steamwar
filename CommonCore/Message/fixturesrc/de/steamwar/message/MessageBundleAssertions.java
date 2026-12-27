@@ -56,6 +56,7 @@ public final class MessageBundleAssertions {
      * translations only contain keys of the base file and use the same placeholders.
      * The placeholders need an example value, such as {@code arg("player", "Test")}, which checks their patterns too.
      * A name that stands for different kinds of values needs an example for each of them.
+     * The check can't always tell them apart, so prefer separate names.
      * Literal angle brackets have to be escaped, which is {@code \\<} in a .properties file.
      */
     public static void assertValid(String name, ClassLoader classLoader, List<TagResolver> placeholders, String... translations) throws IOException {
