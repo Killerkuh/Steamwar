@@ -30,7 +30,6 @@ import de.steamwar.towerrun.state.GameStates;
 import lombok.AllArgsConstructor;
 import lombok.EqualsAndHashCode;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.title.Title;
 import net.kyori.adventure.util.Ticks;
 import org.bukkit.*;
@@ -52,6 +51,8 @@ import org.bukkit.scheduler.BukkitRunnable;
 import java.util.*;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+
+import static de.steamwar.message.MessageBundle.arg;
 
 @Linked
 public class IngameListener extends GameStateBukkitListener {
@@ -148,7 +149,7 @@ public class IngameListener extends GameStateBukkitListener {
         );
         event.getEntity().setGameMode(GameMode.SPECTATOR);
         Bukkit.getOnlinePlayers().forEach(player -> {
-            player.showTitle(Title.title(Component.empty(), TowerRun.getMessages().parse("PLAYER_DIED", player, Placeholder.unparsed("player", event.getEntity().getName()))));
+            player.showTitle(Title.title(Component.empty(), TowerRun.getMessages().parse("PLAYER_DIED", player, arg("player", event.getEntity().getName()))));
             player.playSound(player.getLocation(), Sound.ENTITY_WITHER_DEATH, 1, 1);
         });
     }
@@ -215,7 +216,7 @@ public class IngameListener extends GameStateBukkitListener {
 
         Bukkit.getOnlinePlayers().forEach(player -> {
             player.playSound(event.getPlayer().getLocation(), Sound.BLOCK_ENDER_CHEST_OPEN, 1, 1);
-            player.showTitle(Title.title(Component.empty(), TowerRun.getMessages().parse("KEY_FOUND", player, Placeholder.unparsed("player", event.getPlayer().getName()))));
+            player.showTitle(Title.title(Component.empty(), TowerRun.getMessages().parse("KEY_FOUND", player, arg("player", event.getPlayer().getName()))));
         });
     }
 

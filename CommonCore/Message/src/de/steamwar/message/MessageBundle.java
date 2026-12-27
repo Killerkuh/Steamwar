@@ -23,9 +23,11 @@ import de.steamwar.sql.SteamwarUser;
 import net.kyori.adventure.audience.Audience;
 import net.kyori.adventure.identity.Identity;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.ComponentLike;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.tag.Tag;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 
 import java.util.Locale;
@@ -35,9 +37,8 @@ import java.util.ResourceBundle;
  * Translated MiniMessage templates of one module, usable on Paper and Velocity.
  * <p>
  * Besides the MiniMessage standard tags every template can use the tags of {@link #COLORS} and {@code <prefix>},
- * which inserts the {@value #PREFIX_KEY} key of the bundle. Pass user input such as player names with
- * {@link net.kyori.adventure.text.minimessage.tag.resolver.Placeholder#unparsed Placeholder.unparsed}, so tags in it stay plain text.
- * Placeholders are not replaced inside of {@code <click>} arguments. For a dynamic command use
+ * which inserts the {@value #PREFIX_KEY} key of the bundle. Values are passed with {@link #arg}.
+ * They are not replaced inside of {@code <click>} arguments. For a dynamic command use
  * {@link net.kyori.adventure.text.minimessage.tag.resolver.Placeholder#styling Placeholder.styling}.
  */
 public class MessageBundle {
@@ -69,6 +70,17 @@ public class MessageBundle {
     public MessageBundle(String name, ClassLoader classLoader) {
         this.name = name;
         this.classLoader = classLoader;
+    }
+
+    /**
+     * Value for the tag {@code <name>}. Components keep their style, everything else is inserted as plain text,
+     * so tags in player names have no effect.
+     */
+    public static TagResolver arg(String name, Object value) {
+        if (value instanceof ComponentLike component) {
+            return Placeholder.component(name, component);
+        }
+        return Placeholder.unparsed(name, String.valueOf(value));
     }
 
     public Component parse(String key, Locale locale, TagResolver... placeholders) {

@@ -29,7 +29,6 @@ import de.steamwar.towerrun.state.GameStates;
 import lombok.experimental.UtilityClass;
 import net.kyori.adventure.audience.Audience;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.kyori.adventure.title.Title;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -44,6 +43,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.ObjIntConsumer;
+
+import static de.steamwar.message.MessageBundle.arg;
 
 @UtilityClass
 public class TowerRunGame {
@@ -128,7 +129,7 @@ public class TowerRunGame {
         Bukkit.getOnlinePlayers().forEach(player -> player.setGameMode(GameMode.SPECTATOR));
         PLAYERS_ALIVE.clear();
         tPlayer.player().setGameMode(GameMode.SPECTATOR);
-        TagResolver winner = Placeholder.unparsed("player", tPlayer.player().getName());
+        TagResolver winner = arg("player", tPlayer.player().getName());
         TowerRun.getMessages().send("GAME_WIN", Audience.audience(Bukkit.getOnlinePlayers()), winner);
         Bukkit.getOnlinePlayers().forEach(player -> {
             player.showTitle(Title.title(TowerRun.getMessages().parse("GAME_WIN_TITLE", player, winner), Component.empty()));

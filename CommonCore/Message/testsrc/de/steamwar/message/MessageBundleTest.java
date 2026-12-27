@@ -20,8 +20,8 @@
 package de.steamwar.message;
 
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.minimessage.MiniMessage;
-import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.junit.Test;
 
@@ -29,6 +29,7 @@ import java.io.IOException;
 import java.util.Locale;
 import java.util.Set;
 
+import static de.steamwar.message.MessageBundle.arg;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
@@ -41,7 +42,16 @@ public class MessageBundleTest {
     public void insertsPrefixWithoutColoringTheText() {
         assertEquals(
                 MiniMessage.miniMessage().deserialize("<yellow>Test</yellow> <gray>Hello <yellow>Lixfel").compact(),
-                messages.parse("GREETING", Locale.ENGLISH, Placeholder.unparsed("player", "Lixfel")).compact()
+                messages.parse("GREETING", Locale.ENGLISH, arg("player", "Lixfel")).compact()
+        );
+    }
+
+    @Test
+    public void insertsOnlyComponentsWithStyle() {
+        assertEquals("Test Hello <red>Evil", plain(messages.parse("GREETING", Locale.ENGLISH, arg("player", "<red>Evil"))));
+        assertEquals(
+                MiniMessage.miniMessage().deserialize("<yellow>Test</yellow> <gray>Hello <red>Lixfel").compact(),
+                messages.parse("GREETING", Locale.ENGLISH, arg("player", Component.text("Lixfel", NamedTextColor.RED))).compact()
         );
     }
 
@@ -50,8 +60,8 @@ public class MessageBundleTest {
         Locale defaultLocale = Locale.getDefault();
         Locale.setDefault(Locale.GERMANY);
         try {
-            assertEquals("Test Hello ", plain(messages.parse("GREETING", Locale.ENGLISH, Placeholder.unparsed("player", ""))));
-            assertEquals("Test Hallo ", plain(messages.parse("GREETING", Locale.GERMANY, Placeholder.unparsed("player", ""))));
+            assertEquals("Test Hello ", plain(messages.parse("GREETING", Locale.ENGLISH, arg("player", ""))));
+            assertEquals("Test Hallo ", plain(messages.parse("GREETING", Locale.GERMANY, arg("player", ""))));
         } finally {
             Locale.setDefault(defaultLocale);
         }

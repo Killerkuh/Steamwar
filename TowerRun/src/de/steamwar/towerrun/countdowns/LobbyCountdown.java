@@ -27,11 +27,12 @@ import de.steamwar.towerrun.state.GameStates;
 import lombok.Getter;
 import lombok.Setter;
 import net.kyori.adventure.audience.Audience;
-import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.Bukkit;
 import org.bukkit.Sound;
 
 import java.util.EnumSet;
+
+import static de.steamwar.message.MessageBundle.arg;
 
 @Getter
 @Linked
@@ -62,7 +63,7 @@ public class LobbyCountdown extends Countdown {
 
     @Override
     void run() {
-        TowerRun.getMessages().sendActionBar("GAME_STARTING", Audience.audience(Bukkit.getOnlinePlayers()), Placeholder.unparsed("seconds", String.valueOf(time)));
+        TowerRun.getMessages().sendActionBar("GAME_STARTING", Audience.audience(Bukkit.getOnlinePlayers()), arg("seconds", time));
         if (time < 10) {
             Bukkit.getOnlinePlayers().forEach(player -> player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 1, 1));
         }
