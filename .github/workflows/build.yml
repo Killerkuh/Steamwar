@@ -1,4 +1,4 @@
-
+ 
 name: SteamWar Build & Release
 
 on:
@@ -29,36 +29,55 @@ jobs:
         run: |
           set -euo pipefail
 
-          ./gradlew clean build \
+          rm -rf ci release-assets
+          mkdir -p release-assets
+
+          ./gradlew clean build deployInfo \
             --no-daemon \
             --build-cache \
-            -PrefreshDynamicVersions
+            -PrefreshDynamicVersions \
+            -PciDir=ci
 
-      - name: Collect JAR files
+      - name: Collect deploy artifacts
         shell: bash
         run: |
           set -euo pipefail
 
-          mkdir -p release-assets
+          manifest_dir="ci/projects/deploy-artifacts"
 
-          while IFS= read -r -d '' file; do
-            name="${file#./}"
-            name="${name//\//__}"
-
-            cp "$file" "release-assets/$name"
-            echo "Added: $name"
-          done < <(
-            find . -type f \
-              -path '*/build/libs/*.jar' \
-              ! -name '*-sources.jar' \
-              ! -name '*-javadoc.jar' \
-              -print0
-          )
-
-          if ! compgen -G "release-assets/*.jar" > /dev/null; then
-            echo "No JAR files found!"
+          if [[ ! -d "$manifest_dir" ]]; then
+            echo "Gradle did not generate deploy artifact information!"
             exit 1
           fi
+
+          count=0
+
+          while IFS= read -r -d '' manifest; do
+            while read -r project file artifact_name; do
+              [[ -n "${project:-}" ]] || continue
+
+              if [[ ! -f "$file" ]]; then
+                echo "Declared deploy artifact is missing: $file ($project)"
+                exit 1
+              fi
+
+              if [[ -e "release-assets/$artifact_name" ]]; then
+                echo "Duplicate deploy artifact name: $artifact_name"
+                exit 1
+              fi
+
+              cp "$file" "release-assets/$artifact_name"
+              echo "Added: $artifact_name ($project)"
+              count=$((count + 1))
+            done < "$manifest"
+          done < <(find "$manifest_dir" -type f -print0)
+
+          if [[ "$count" -eq 0 ]]; then
+            echo "No deploy artifacts were declared by Gradle!"
+            exit 1
+          fi
+
+          echo "Collected $count deploy artifacts."
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -67,6 +86,6 @@ jobs:
           name: SteamWar Build #${{ github.run_number }}
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
-          files: release-assets/*.jar
+          files: release-assets/*
           fail_on_unmatched_files: true
           make_latest: true
