@@ -27,6 +27,7 @@ import javax.annotation.CheckReturnValue;
 import javax.annotation.Nullable;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 
 public interface RegionBackups {
 
@@ -57,8 +58,13 @@ public interface RegionBackups {
         public abstract void delete();
     }
 
-    @CheckReturnValue
-    Optional<Backup> create(BackupType backupType);
+    /**
+     * Has to be called on the main thread. The backup contains the region as it was in a single tick shortly after the
+     * call, the future completes on the main thread once it is written.
+     *
+     * @return the created backup or an empty optional if it failed
+     */
+    CompletableFuture<Optional<Backup>> create(BackupType backupType);
 
     @NonNull
     List<Backup> list();
@@ -68,8 +74,8 @@ public interface RegionBackups {
 
     RegionBackups EMPTY = new RegionBackups() {
         @Override
-        public Optional<Backup> create(BackupType backupType) {
-            return Optional.empty();
+        public CompletableFuture<Optional<Backup>> create(BackupType backupType) {
+            return CompletableFuture.completedFuture(Optional.empty());
         }
 
         @Override
