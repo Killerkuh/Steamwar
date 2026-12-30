@@ -46,9 +46,18 @@ class Team(id: EntityID<Int>) : IntEntity(id) {
         fun byId(id: Int) =
             synchronized(teamCache) { teamCache.computeIfAbsent(id) { useDb { Team[id] } } }
 
+        /**
+         * TeamName and TeamKuerzel are utf8mb3 columns. They can't store characters outside the Basic Multilingual
+         * Plane like emojis, and comparing them with such a character fails with an "Illegal mix of collations".
+         */
+        @JvmStatic
+        fun isValidName(name: String) =
+            name.none { it.isSurrogate() }
+
         @JvmStatic
         fun get(name: String) =
-            useDb { find { (TeamTable.name.lowerCase() eq name.lowercase() or (TeamTable.kuerzel.lowerCase() eq name.lowercase())) and not(TeamTable.deleted) }.firstOrNull() }
+            if (!isValidName(name)) null
+            else useDb { find { (TeamTable.name.lowerCase() eq name.lowercase() or (TeamTable.kuerzel.lowerCase() eq name.lowercase())) and not(TeamTable.deleted) }.firstOrNull() }
 
         @JvmStatic
         fun getAll() =

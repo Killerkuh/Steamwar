@@ -607,6 +607,10 @@ public class TeamCommand extends SWCommand {
     }
 
     private boolean checkTeamName(Chatter sender, Team team, String arg) {
+        if (!Team.isValidName(arg)) {
+            sender.system("TEAM_NAME_CHARACTERS");
+            return true;
+        }
         Team t = Team.get(arg);
         if (t != null && t.getTeamId() != team.getTeamId()) {
             sender.system("TEAM_NAME_TAKEN");
@@ -616,6 +620,10 @@ public class TeamCommand extends SWCommand {
     }
 
     private boolean checkTeamKuerzel(Chatter sender, Team team, String arg) {
+        if (!Team.isValidName(arg)) {
+            sender.system("TEAM_KUERZEL_CHARACTERS");
+            return true;
+        }
         Team t = Team.get(arg);
         if (t != null && (team == null || t.getTeamId() != team.getTeamId())) {
             sender.system("TEAM_KUERZEL_TAKEN");
