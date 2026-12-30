@@ -63,12 +63,13 @@ public class BackupCommand extends SWCommand {
             BauSystem.MESSAGE.send("BACKUP_CREATE_NO_CHANGE", p);
             return;
         }
-        Optional<RegionBackups.Backup> backup = region.getBackups().create(RegionBackups.BackupType.MANUAL);
-        if (backup.isPresent()) {
-            BauSystem.MESSAGE.send("BACKUP_CREATE_SUCCESS", p);
-        } else {
-            BauSystem.MESSAGE.send("BACKUP_CREATE_FAILURE", p);
-        }
+        region.getBackups().create(RegionBackups.BackupType.MANUAL).thenAccept(backup -> {
+            if (backup.isPresent()) {
+                BauSystem.MESSAGE.send("BACKUP_CREATE_SUCCESS", p);
+            } else {
+                BauSystem.MESSAGE.send("BACKUP_CREATE_FAILURE", p);
+            }
+        });
     }
 
     @Register(value = "load", description = "BACKUP_HELP_LOAD")

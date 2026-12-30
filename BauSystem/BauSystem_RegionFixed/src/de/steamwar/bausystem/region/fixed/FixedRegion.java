@@ -20,12 +20,16 @@
 package de.steamwar.bausystem.region.fixed;
 
 import com.sk89q.worldedit.EditSession;
+import com.sk89q.worldedit.WorldEditException;
+import com.sk89q.worldedit.extent.clipboard.Clipboard;
 import de.steamwar.bausystem.BauSystem;
 import de.steamwar.bausystem.region.*;
+import de.steamwar.bausystem.region.flags.ChangedMode;
 import de.steamwar.bausystem.region.flags.Flag;
 import de.steamwar.bausystem.region.flags.TestblockMode;
 import de.steamwar.bausystem.utils.FlatteningWrapper;
 import de.steamwar.bausystem.utils.PasteBuilder;
+import de.steamwar.bausystem.utils.RegionSnapshot;
 import de.steamwar.core.Core;
 import de.steamwar.sql.GameModeConfig;
 import de.steamwar.sql.SchematicType;
@@ -36,16 +40,22 @@ import yapion.hierarchy.types.YAPIONObject;
 
 import javax.annotation.Nullable;
 import java.io.File;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.time.LocalDateTime;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.logging.Level;
 import java.util.stream.Collectors;
 
 public class FixedRegion implements Region {
 
     private static final File backupFolder = new File(Bukkit.getWorlds().get(0).getWorldFolder(), "backup");
     private static final DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy.MM.dd' 'HH:mm:ss");
+    private static final int MAX_BACKUPS = 20;
 
     private final String name;
     private final UUID uuid;
@@ -59,27 +69,93 @@ public class FixedRegion implements Region {
     private final int floorLevel;
     private final int waterLevel;
     private final GameModeConfig<Material, String> gameModeConfig;
-    private final RegionHistory regionHistory = new RegionHistory.Impl(20);
+    private final RegionHistory regionHistory = new RegionHistory.Impl(20) {
+        @Override
+        public boolean undo() {
+            takePendingSnapshot();
+            return super.undo();
+        }
+
+        @Override
+        public boolean redo() {
+            takePendingSnapshot();
+            return super.redo();
+        }
+    };
+
+    /**
+     * The snapshot of a requested backup until it is taken, only used on the main thread
+     */
+    @Nullable
+    private CompletableFuture<RegionSnapshot> pendingSnapshot = null;
 
     private final RegionBackups regionBackups = new RegionBackups() {
+        private CompletableFuture<Optional<Backup>> latestBackup = CompletableFuture.completedFuture(Optional.empty());
+
         @Override
-        public Optional<Backup> create(BackupType backupType) {
+        public CompletableFuture<Optional<Backup>> create(BackupType backupType) {
+            // The pending snapshot will contain everything up to now as well
+            if (pendingSnapshot != null) return latestBackup;
+
+            CompletableFuture<RegionSnapshot> snapshot = new CompletableFuture<>();
+            pendingSnapshot = snapshot;
+            CompletableFuture<Optional<Backup>> previousBackup = latestBackup;
+            latestBackup = snapshot.whenComplete((taken, throwable) -> {
+                pendingSnapshot = null;
+                // Changes made from now on are not part of this backup. Only saved once the backup is written
+                if (taken != null && backupType == BackupType.AUTOMATIC) {
+                    flagStorage.getBackedMap().put(Flag.CHANGED, ChangedMode.NO_CHANGE);
+                }
+            }).thenApplyAsync(this::write, BackupScheduler.WRITER).exceptionally(throwable -> {
+                BauSystem.getInstance().getLogger().log(Level.SEVERE, "Could not create a backup of " + name, throwable);
+                return Optional.empty();
+            }).thenApplyAsync(backup -> {
+                if (backupType == BackupType.AUTOMATIC) saveChanged(backup.isPresent());
+                return backup;
+            }, BackupScheduler.MAIN_THREAD);
+
+            // One after another, repeated calls must not pile up snapshots
+            previousBackup.whenComplete((previous, throwable) -> {
+                if (!BauSystem.getInstance().isEnabled()) return;
+                RegionSnapshot.takeAsync(area.getMinPoint(false), area.getMaxPoint(false), snapshot);
+            });
+            return latestBackup;
+        }
+
+        private void saveChanged(boolean written) {
+            if (!written) {
+                flagStorage.set(Flag.CHANGED, ChangedMode.HAS_CHANGE);
+            } else if (flagStorage.getBackedMap().replace(Flag.CHANGED, ChangedMode.NO_CHANGE, ChangedMode.HAS_CHANGE)) {
+                // Nothing changed since the snapshot, set only saves a different value
+                flagStorage.set(Flag.CHANGED, ChangedMode.NO_CHANGE);
+            }
+        }
+
+        private Optional<Backup> write(RegionSnapshot snapshot) {
             final File definedBackupFolder = new File(new File(backupFolder, prototype.getName()), name);
             //noinspection ResultOfMethodCallIgnored
             definedBackupFolder.mkdirs();
 
-            File[] currentBackups = definedBackupFolder.listFiles();
-            if (currentBackups != null && currentBackups.length >= 20) {
-                List<File> files = new ArrayList<>(Arrays.asList(currentBackups));
-                files.sort(Comparator.comparingLong(File::lastModified));
-                while (files.size() >= 20) files.remove(0).delete();
+            // Outside of definedBackupFolder, an incomplete backup must never be listed
+            final File tempFile = new File(backupFolder, uuid + ".tmp");
+            final File backupFile = new File(definedBackupFolder, snapshot.getTime().format(formatter) + ".schem");
+            try {
+                Clipboard clipboard = snapshot.toClipboard(area.getMinPoint(false));
+                FlatteningWrapper.impl.saveSchematic(clipboard, tempFile);
+                Files.move(tempFile.toPath(), backupFile.toPath(), StandardCopyOption.ATOMIC_MOVE);
+            } catch (IOException | WorldEditException e) {
+                throw new CompletionException(e);
+            } finally {
+                // Only still there if the backup failed
+                tempFile.delete();
             }
 
-            final File backupFile = new File(definedBackupFolder, LocalDateTime.now().format(formatter) + ".schem");
-            Point minPoint = area.getMinPoint(false);
-            Point maxPoint = area.getMaxPoint(false);
-            if (!FlatteningWrapper.impl.backup(minPoint, maxPoint, backupFile)) {
-                return Optional.empty();
+            File[] currentBackups = definedBackupFolder.listFiles();
+            if (currentBackups != null && currentBackups.length > MAX_BACKUPS) {
+                Arrays.sort(currentBackups, Comparator.comparingLong(File::lastModified));
+                for (int i = 0; i < currentBackups.length - MAX_BACKUPS; i++) {
+                    currentBackups[i].delete();
+                }
             }
             return Optional.of(new BackupImpl(backupFile));
         }
@@ -111,6 +187,15 @@ public class FixedRegion implements Region {
         }
     };
 
+    /**
+     * Has to be called before the region gets replaced, a requested backup must not contain the replacement.
+     */
+    private void takePendingSnapshot() {
+        if (pendingSnapshot != null) {
+            pendingSnapshot.complete(new RegionSnapshot(area.getMinPoint(false), area.getMaxPoint(false)));
+        }
+    }
+
     private class BackupImpl extends RegionBackups.Backup {
 
         private final File file;
@@ -123,6 +208,7 @@ public class FixedRegion implements Region {
         @Override
         public boolean load() {
             if (!file.exists()) return false;
+            takePendingSnapshot();
             EditSession editSession = new PasteBuilder(new PasteBuilder.FileProvider(file))
                     .pastePoint(area.getMinPoint(false).add(prototype.getSizeX() / 2, 0, prototype.getSizeZ() / 2))
                     .minPoint(area.getMinPoint(false))
@@ -187,6 +273,7 @@ public class FixedRegion implements Region {
                     pasteBuilder.rotate(schematicType.fightType() || schematicType.check());
                 }
                 pasteBuilder.pastePoint(minPoint.add(prototype.getSizeX() / 2, 0, prototype.getSizeZ() / 2));
+                takePendingSnapshot();
                 regionHistory.remember(pasteBuilder.run());
             }
         };
@@ -240,6 +327,7 @@ public class FixedRegion implements Region {
                         pasteBuilder.rotate(schematicType.fightType() || schematicType.check());
                     }
                     pasteBuilder.pastePoint(minPointBuild.add(prototype.getBuild().getSizeX() / 2, 0, prototype.getBuild().getSizeZ() / 2));
+                    takePendingSnapshot();
                     regionHistory.remember(pasteBuilder.run());
                 }
             };
@@ -307,6 +395,7 @@ public class FixedRegion implements Region {
                         }
                     }
                     pasteBuilder.pastePoint(pastePoint);
+                    takePendingSnapshot();
                     regionHistory.remember(pasteBuilder.run());
                 }
             };
