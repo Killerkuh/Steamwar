@@ -24,13 +24,10 @@ import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import org.bukkit.util.Vector;
 
-import java.util.Set;
-import java.util.UUID;
-
 @AllArgsConstructor
 @EqualsAndHashCode
 @Getter
 public final class CannonKey {
-    private Set<UUID> propulsions;
+    private CannonDetector.Propulsions propulsions;
     private Vector velocityVector;
 }
