@@ -21,10 +21,10 @@ package de.steamwar.bausystem.features.slaves.laufbau;
 
 import de.steamwar.bausystem.config.ConfigStore;
 import de.steamwar.bausystem.config.VersionedConfig;
+import de.steamwar.bausystem.features.slaves.laufbau.converter.LaufbauConfigV2ToV3Converter;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
-import org.bukkit.Material;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -46,14 +46,19 @@ public class LaufbauConfig implements VersionedConfig {
     public static final int VERSION = 3;
 
     public static final ConfigStore<LaufbauConfig> STORE = new ConfigStore<>(LaufbauConfig.class, VERSION, LaufbauConfig::new)
-            .userConfig("bausystem-laufbau")
-            .removeIf(config -> config.getDeactivated().isEmpty());
+            .legacy(s -> !s.startsWith("{"), LaufbauConfigV2::parse)
+            .jsonVersion(LaufbauConfigV2.VERSION, LaufbauConfigV2.class)
+            .converter(new LaufbauConfigV2ToV3Converter())
+            .userConfig("bausystem-laufbau-json")
+            // Bau servers below 1.21 still run the old BauSystem, which reads and writes Base64 of gzipped YAPION in "bausystem-laufbau"
+            .legacyUserConfig("bausystem-laufbau");
 
     @Setter(AccessLevel.NONE)
     protected int version = VERSION;
 
     /**
-     * Materials of the deactivated {@link BlockBoundingBox}es
+     * Material names of the deactivated {@link BlockBoundingBox}es. Stored as String to keep
+     * the materials that do not exist in the Minecraft version of this server.
      */
-    protected Set<Material> deactivated = new HashSet<>();
+    protected Set<String> deactivated = new HashSet<>();
 }

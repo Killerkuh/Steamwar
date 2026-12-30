@@ -68,8 +68,7 @@ public class ConfigStore<T extends VersionedConfig> {
 
     private String userConfigKey = null;
     private String legacyUserConfigKey = null;
-    private Predicate<T> removeIf = config -> false;
-    private final Map<UUID, T> playerConfigs = new ConcurrentHashMap<>();
+    private final Map<UUID, PlayerConfig<T>> playerConfigs = new ConcurrentHashMap<>();
 
     private File file = null;
     private File legacyFile = null;
@@ -77,6 +76,12 @@ public class ConfigStore<T extends VersionedConfig> {
     private T fileConfig = null;
 
     private record LegacyFormat(Predicate<String> matches, Function<String, ? extends VersionedConfig> reader) {
+    }
+
+    /**
+     * @param saveable false if the stored config is unreadable and must not be overwritten
+     */
+    private record PlayerConfig<T>(T config, boolean saveable) {
     }
 
     public ConfigStore(Class<T> type, int version, Supplier<T> defaultConfig) {
@@ -137,14 +142,6 @@ public class ConfigStore<T extends VersionedConfig> {
      */
     public ConfigStore<T> legacyUserConfig(String key) {
         this.legacyUserConfigKey = key;
-        return this;
-    }
-
-    /**
-     * Removes the config from the {@link UserConfig} instead of saving it, if the predicate matches.
-     */
-    public ConfigStore<T> removeIf(Predicate<T> removeIf) {
-        this.removeIf = removeIf;
         return this;
     }
 
@@ -237,10 +234,11 @@ public class ConfigStore<T extends VersionedConfig> {
 
     /**
      * Get the config of a player, loads it from the {@link UserConfig} and converts it if necessary.
+     * If the stored config is unreadable, the player gets the default config, which is never saved to keep the stored one.
      */
     public T get(Player player) {
         requireUserConfig();
-        return playerConfigs.computeIfAbsent(player.getUniqueId(), this::loadPlayer);
+        return playerConfigs.computeIfAbsent(player.getUniqueId(), this::loadPlayer).config();
     }
 
     /**
@@ -248,7 +246,7 @@ public class ConfigStore<T extends VersionedConfig> {
      */
     public void save(Player player) {
         requireUserConfig();
-        T config = playerConfigs.get(player.getUniqueId());
+        PlayerConfig<T> config = playerConfigs.get(player.getUniqueId());
         if (config != null) {
             savePlayer(player.getUniqueId(), config);
         }
@@ -259,34 +257,31 @@ public class ConfigStore<T extends VersionedConfig> {
      */
     public void unload(Player player) {
         if (userConfigKey == null) return;
-        T config = playerConfigs.remove(player.getUniqueId());
+        PlayerConfig<T> config = playerConfigs.remove(player.getUniqueId());
         if (config != null) {
             savePlayer(player.getUniqueId(), config);
         }
     }
 
-    private T loadPlayer(UUID uuid) {
+    private PlayerConfig<T> loadPlayer(UUID uuid) {
         String stored = UserConfig.getConfig(uuid, userConfigKey);
         if (stored == null && legacyUserConfigKey != null) {
             stored = UserConfig.getConfig(uuid, legacyUserConfigKey);
         }
         if (stored == null) {
-            return defaultConfig.get();
+            return new PlayerConfig<>(defaultConfig.get(), true);
         }
         try {
-            return read(stored);
+            return new PlayerConfig<>(read(stored), true);
         } catch (Exception e) {
-            Bukkit.getLogger().log(Level.SEVERE, "Could not load " + type.getSimpleName() + " of " + uuid, e);
-            return defaultConfig.get();
+            Bukkit.getLogger().log(Level.SEVERE, "Could not load " + type.getSimpleName() + " of " + uuid + ", using the default without saving it", e);
+            return new PlayerConfig<>(defaultConfig.get(), false);
         }
     }
 
-    private void savePlayer(UUID uuid, T config) {
-        if (removeIf.test(config)) {
-            UserConfig.removePlayerConfig(uuid, userConfigKey);
-        } else {
-            UserConfig.updatePlayerConfig(uuid, userConfigKey, write(config));
-        }
+    private void savePlayer(UUID uuid, PlayerConfig<T> config) {
+        if (!config.saveable()) return;
+        UserConfig.updatePlayerConfig(uuid, userConfigKey, write(config.config()));
     }
 
     private void requireUserConfig() {
@@ -361,8 +356,7 @@ public class ConfigStore<T extends VersionedConfig> {
     public static void saveAll() {
         for (ConfigStore<?> store : STORES) {
             if (store.userConfigKey != null) {
-                store.playerConfigs.forEach((uuid, config) -> saveUnchecked(store, uuid, config));
-                store.playerConfigs.clear();
+                store.savePlayers();
             }
             if (store.file != null) {
                 store.save();
@@ -370,8 +364,8 @@ public class ConfigStore<T extends VersionedConfig> {
         }
     }
 
-    @SuppressWarnings("unchecked")
-    private static <T extends VersionedConfig> void saveUnchecked(ConfigStore<T> store, UUID uuid, Object config) {
-        store.savePlayer(uuid, (T) config);
+    private void savePlayers() {
+        playerConfigs.forEach(this::savePlayer);
+        playerConfigs.clear();
     }
 }
