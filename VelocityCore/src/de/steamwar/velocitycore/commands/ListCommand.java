@@ -25,6 +25,7 @@ import de.steamwar.command.SWCommand;
 import de.steamwar.linkage.Linked;
 import de.steamwar.messages.Chatter;
 import de.steamwar.persistent.Subserver;
+import de.steamwar.velocitycore.LobbyManager;
 import de.steamwar.velocitycore.VelocityCore;
 
 import java.util.ArrayList;
@@ -49,7 +50,7 @@ public class ListCommand extends SWCommand {
             if (Subserver.isBuild(Subserver.getSubserver(pserver.getServerInfo()))) {
                 playerMap.computeIfAbsent("Bau", s -> new ArrayList<>()).add(player);
             } else {
-                playerMap.computeIfAbsent(pserver.getServerInfo().getName(), s -> new ArrayList<>()).add(player);
+                playerMap.computeIfAbsent(LobbyManager.displayName(pserver.getServerInfo()), s -> new ArrayList<>()).add(player);
             }
         }
         playerMap.forEach((server, players) -> players.sort((player, t1) -> player.getUsername().compareToIgnoreCase(t1.getUsername())));
