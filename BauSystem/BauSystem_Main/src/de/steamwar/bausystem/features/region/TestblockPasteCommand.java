@@ -43,6 +43,5 @@ public class TestblockPasteCommand extends SWCommand {
         boolean ignoreAir = option == 1 || option >= 3;
         boolean selectPasted = option >= 2;
         RegionCommand.pasteFromClipboard(p, testblockArea.getCopyPoint(), ignoreAir, selectPasted);
-        BauSystem.MESSAGE.send("REGION_REGION_PASTE_DONE", p);
     }
 }
