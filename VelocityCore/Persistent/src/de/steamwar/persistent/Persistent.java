@@ -62,8 +62,6 @@ import java.util.logging.Logger;
 )
 public class Persistent {
 
-    private static final Reflection.Method<VelocityPluginManager> registerPlugin = new Reflection.Method<>(VelocityPluginManager.class, "registerPlugin", PluginContainer.class);
-
     @Getter
     private static Persistent instance;
 
@@ -145,7 +143,7 @@ public class Persistent {
             }
 
             System.out.println("Loading of new Container");
-            registerPlugin.invoke((VelocityPluginManager) proxy.getPluginManager(), newContainer);
+            ((VelocityPluginManager) proxy.getPluginManager()).registerPlugin(newContainer);
             System.out.println("Proxy Initialization Event");
             ((ReloadablePlugin) newContainer.getInstance().orElseThrow()).onProxyInitialization(new ProxyInitializeEvent());
             System.out.println("Proxy Initialization Event finished");

@@ -23,17 +23,13 @@ import com.velocitypowered.api.event.Subscribe;
 import com.velocitypowered.api.event.connection.DisconnectEvent;
 import com.velocitypowered.api.event.connection.PreLoginEvent;
 import com.velocitypowered.api.proxy.Player;
-import com.velocitypowered.proxy.connection.MinecraftConnection;
 import com.velocitypowered.proxy.connection.client.ConnectedPlayer;
 import com.velocitypowered.proxy.connection.client.LoginInboundConnection;
 import de.steamwar.linkage.Linked;
-import de.steamwar.persistent.Reflection;
 import de.steamwar.velocitycore.VelocityCore;
-import de.steamwar.velocitycore.mods.Hostname;
 
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
-import java.net.SocketAddress;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -48,7 +44,6 @@ public class IPSanitizer extends BasicListener {
         return trueAddress.getOrDefault(player.getUniqueId(), ((InetSocketAddress) ((ConnectedPlayer) player).getConnection().getChannel().remoteAddress()).getAddress());
     }
 
-    private static final Reflection.Field<MinecraftConnection, SocketAddress> remoteAddress = new Reflection.Field<>(MinecraftConnection.class, "remoteAddress");
     private static final InetSocketAddress sanitized = new InetSocketAddress("127.127.127.127", 25565);
 
     @Subscribe
@@ -56,7 +51,7 @@ public class IPSanitizer extends BasicListener {
         InetSocketAddress address = e.getConnection().getRemoteAddress();
         VelocityCore.getLogger().log(Level.INFO, "%s has logged in with user name %s".formatted(address, e.getUsername()));
         trueAddress.put(e.getUniqueId(), address.getAddress());
-        remoteAddress.set(Hostname.getInitialInboundConnection((LoginInboundConnection) e.getConnection()).getConnection(), sanitized);
+        ((LoginInboundConnection) e.getConnection()).delegate.getConnection().remoteAddress = sanitized;
     }
 
     @Subscribe

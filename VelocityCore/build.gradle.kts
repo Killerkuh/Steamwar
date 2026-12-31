@@ -19,6 +19,7 @@
 
 plugins {
     steamwar.java
+    mixins
     alias(libs.plugins.shadow)
     deploy
 }
@@ -37,7 +38,7 @@ java {
     targetCompatibility = JavaVersion.toVersion(25)
 }
 
-tasks.compileJava {
+tasks.withType<JavaCompile>().configureEach {
     javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(25) }
 }
 
@@ -55,6 +56,10 @@ dependencies {
 
     implementation(project(":CommonCore"))
     implementation(project(":CommandFramework"))
+}
+
+mixins {
+    fromCatalog(libs.velocity)
 }
 
 tasks.register<VelocityServer>("DevVelocity") {

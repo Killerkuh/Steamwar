@@ -21,11 +21,9 @@ package de.steamwar.velocitycore.mods;
 
 import com.velocitypowered.api.event.Subscribe;
 import com.velocitypowered.api.event.connection.ConnectionHandshakeEvent;
-import com.velocitypowered.proxy.connection.client.InitialInboundConnection;
 import com.velocitypowered.proxy.connection.client.LoginInboundConnection;
 import com.velocitypowered.proxy.protocol.packet.HandshakePacket;
 import de.steamwar.linkage.Linked;
-import de.steamwar.persistent.Reflection;
 import de.steamwar.velocitycore.VelocityCore;
 import de.steamwar.velocitycore.listeners.BasicListener;
 
@@ -36,16 +34,8 @@ import java.util.logging.Level;
 @Linked
 public class Hostname extends BasicListener {
 
-    private static final Reflection.Field<LoginInboundConnection, InitialInboundConnection> delegate = new Reflection.Field<>(LoginInboundConnection.class, "delegate");
-
-    public static InitialInboundConnection getInitialInboundConnection(LoginInboundConnection loginInboundConnection) {
-        return delegate.get(loginInboundConnection);
-    }
-
-    private static final Reflection.Field<InitialInboundConnection, HandshakePacket> handshake = new Reflection.Field<>(InitialInboundConnection.class, "handshake");
-
     public static String getExtraHandshakeData(LoginInboundConnection loginInboundConnection) {
-        HandshakePacket handshakePacket = handshake.get(getInitialInboundConnection(loginInboundConnection));
+        HandshakePacket handshakePacket = loginInboundConnection.delegate.handshake;
         int i = handshakePacket.getServerAddress().indexOf('\0');
         if (i == -1) return "";
 
