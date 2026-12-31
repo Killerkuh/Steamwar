@@ -25,14 +25,20 @@ import de.steamwar.command.SWCommand;
 import de.steamwar.linkage.Linked;
 import de.steamwar.messages.Chatter;
 import de.steamwar.persistent.Subserver;
+import de.steamwar.sql.SteamwarUser;
 import de.steamwar.velocitycore.LobbyManager;
 import de.steamwar.velocitycore.VelocityCore;
+import de.steamwar.velocitycore.chat.ChatFormat;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.JoinConfiguration;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.event.HoverEvent;
+import net.kyori.adventure.text.format.NamedTextColor;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.SortedMap;
 import java.util.TreeMap;
-import java.util.stream.Collectors;
 
 @Linked
 public class ListCommand extends SWCommand {
@@ -59,13 +65,30 @@ public class ListCommand extends SWCommand {
 
     @Register
     public void list(Chatter sender) {
-        SortedMap<String, List<Player>> playerMap = getCustomTablist();
-        for (String server : playerMap.keySet()) {
-            String serverName = server;
-            if (server.equals("Bau")) {
-                serverName = sender.parseToLegacy("TABLIST_BAU");
-            }
-            sender.prefixless("LIST_COMMAND", serverName, playerMap.get(server).size(), playerMap.get(server).stream().map(Player::getUsername).collect(Collectors.joining(", ")));
-        }
+        getCustomTablist().forEach((server, players) -> {
+            String serverName = server.equals("Bau") ? sender.parseToLegacy("TABLIST_BAU") : server;
+            String command = joinCommand(server, players.get(0));
+
+            Component header = sender.parse("LIST_COMMAND", serverName, players.size())
+                    .hoverEvent(HoverEvent.showText(sender.parse("LIST_COMMAND_HOVER", command)))
+                    .clickEvent(ClickEvent.suggestCommand(command));
+            Component playerList = Component.join(JoinConfiguration.separator(Component.text(", ", NamedTextColor.GRAY)), players.stream()
+                    .map(player -> ChatFormat.withPlayerInfo(sender, SteamwarUser.get(player.getUniqueId()), Component.text(player.getUsername(), NamedTextColor.GRAY)))
+                    .toList());
+            sender.sendMessage(Component.text().append(header).append(playerList).build());
+        });
+    }
+
+    /**
+     * @param player any player on the server, used to join servers without an own command
+     */
+    private static String joinCommand(String server, Player player) {
+        if (server.equals("Bau")) return "/bau";
+        if (server.equals(VelocityCore.get().getConfig().getLobbyserver())) return "/l";
+
+        boolean arena = VelocityCore.getProxy().getServer(server)
+                .map(registeredServer -> Subserver.isArena(Subserver.getSubserver(registeredServer.getServerInfo())))
+                .orElse(false);
+        return arena ? "/arena " + server : "/join " + player.getUsername();
     }
 }
