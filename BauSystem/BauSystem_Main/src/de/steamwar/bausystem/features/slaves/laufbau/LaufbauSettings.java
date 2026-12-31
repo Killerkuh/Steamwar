@@ -66,7 +66,7 @@ public class LaufbauSettings {
             lore = itemMeta.getLore();
         }
         lore.add("");
-        lore.add(BauSystem.MESSAGE.parse(LaufbauConfig.STORE.get(p).getDeactivated().contains(material) ? "LAUFBAU_SETTINGS_INACTIVE" : "LAUFBAU_SETTINGS_ACTIVE", p));
+        lore.add(BauSystem.MESSAGE.parse(LaufbauConfig.STORE.get(p).getDeactivated().contains(material.name()) ? "LAUFBAU_SETTINGS_INACTIVE" : "LAUFBAU_SETTINGS_ACTIVE", p));
         lore.add("");
         lore.add(BauSystem.MESSAGE.parse("LAUFBAU_SETTINGS_TOGGLE", p));
         if (itemMeta != null) itemMeta.setLore(lore);
@@ -75,7 +75,7 @@ public class LaufbauSettings {
     }
 
     public void toggle(Material material) {
-        Set<Material> deactivated = LaufbauConfig.STORE.get(p).getDeactivated();
-        if (!deactivated.remove(material)) deactivated.add(material);
+        Set<String> deactivated = LaufbauConfig.STORE.get(p).getDeactivated();
+        if (!deactivated.remove(material.name())) deactivated.add(material.name());
     }
 }

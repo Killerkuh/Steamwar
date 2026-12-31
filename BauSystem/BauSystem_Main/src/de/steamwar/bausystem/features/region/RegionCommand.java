@@ -20,6 +20,7 @@
 package de.steamwar.bausystem.features.region;
 
 import com.sk89q.worldedit.EditSession;
+import com.sk89q.worldedit.EmptyClipboardException;
 import com.sk89q.worldedit.WorldEdit;
 import com.sk89q.worldedit.bukkit.BukkitAdapter;
 import com.sk89q.worldedit.extent.clipboard.Clipboard;
@@ -235,14 +236,19 @@ public class RegionCommand extends SWCommand {
         }
 
         pasteFromClipboard(p, region.getBuildArea().getCopyPoint(), ignoreAir, selectPasted);
-        BauSystem.MESSAGE.send("REGION_REGION_PASTE_DONE", p);
     }
 
     static void pasteFromClipboard(Player p, Point copyPoint, boolean ignoreAir, boolean selectPasted) {
-        ClipboardHolder clipboardHolder = WorldEdit.getInstance()
-                .getSessionManager()
-                .get(BukkitAdapter.adapt(p))
-                .getClipboard();
+        ClipboardHolder clipboardHolder;
+        try {
+            clipboardHolder = WorldEdit.getInstance()
+                    .getSessionManager()
+                    .get(BukkitAdapter.adapt(p))
+                    .getClipboard();
+        } catch (EmptyClipboardException e) {
+            BauSystem.MESSAGE.send("REGION_REGION_NO_CLIPBOARD", p);
+            return;
+        }
 
         try (EditSession e = WorldEditUtils.getEditSession(p)) {
             Operations.completeBlindly(clipboardHolder.createPaste(e).ignoreAirBlocks(ignoreAir).to(toBlockVector3(copyPoint)).build());
@@ -255,6 +261,7 @@ public class RegionCommand extends SWCommand {
                 FlatteningWrapper.impl.setSelection(p, Point.fromBlockVector3(minPointSelection), Point.fromBlockVector3(maxPointSelection));
             }
         }
+        BauSystem.MESSAGE.send("REGION_REGION_PASTE_DONE", p);
     }
 
     private static BlockVector3 toBlockVector3(Point point) {
