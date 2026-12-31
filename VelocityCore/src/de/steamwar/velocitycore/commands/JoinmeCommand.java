@@ -25,6 +25,7 @@ import de.steamwar.messages.Chatter;
 import de.steamwar.messages.Message;
 import de.steamwar.messages.PlayerChatter;
 import de.steamwar.sql.UserPerm;
+import de.steamwar.velocitycore.LobbyManager;
 import net.kyori.adventure.text.event.ClickEvent;
 
 @Linked
@@ -36,6 +37,6 @@ public class JoinmeCommand extends SWCommand {
 
     @Register
     public void genericCommand(PlayerChatter sender) {
-        Chatter.broadcast().system("JOINME_BROADCAST", new Message("JOINME_BROADCAST_HOVER"), ClickEvent.runCommand("/join " + sender.getPlayer().getUsername()), sender, sender.getPlayer().getCurrentServer().orElseThrow().getServerInfo().getName());
+        Chatter.broadcast().system("JOINME_BROADCAST", new Message("JOINME_BROADCAST_HOVER"), ClickEvent.runCommand("/join " + sender.getPlayer().getUsername()), sender, LobbyManager.displayName(sender.getPlayer().getCurrentServer().orElseThrow().getServerInfo()));
     }
 }

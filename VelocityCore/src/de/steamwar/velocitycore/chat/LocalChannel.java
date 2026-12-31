@@ -28,6 +28,7 @@ import de.steamwar.network.packets.server.ChatRecordPacket;
 import de.steamwar.sql.AuditLog;
 import de.steamwar.sql.SteamwarUser;
 import de.steamwar.sql.UserPerm;
+import de.steamwar.velocitycore.LobbyManager;
 import de.steamwar.velocitycore.network.NetworkSender;
 import lombok.Getter;
 import net.kyori.adventure.text.Component;
@@ -65,7 +66,7 @@ public class LocalChannel extends ChatChannel {
 
     @Override
     public Message hover(Chatter receiver) {
-        return new Message("CHAT_HOVER_LOCAL", tag(receiver), server.getServerInfo().getName());
+        return new Message("CHAT_HOVER_LOCAL", tag(receiver), LobbyManager.displayName(server.getServerInfo()));
     }
 
     @Override
