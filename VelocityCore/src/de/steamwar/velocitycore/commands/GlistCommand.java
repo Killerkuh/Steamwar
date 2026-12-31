@@ -19,6 +19,7 @@
 
 package de.steamwar.velocitycore.commands;
 
+import com.velocitypowered.api.command.SimpleCommand;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
 import de.steamwar.command.SWCommand;
@@ -45,6 +46,12 @@ public class GlistCommand extends SWCommand {
 
     public GlistCommand() {
         super("glist", UserPerm.ADMINISTRATION);
+    }
+
+    @Override
+    protected boolean hasPermission(SimpleCommand.Invocation invocation) {
+        SteamwarUser user = Chatter.of(invocation.source()).user();
+        return user.hasPerm(UserPerm.ADMINISTRATION) || user.hasPerm(UserPerm.MODERATION);
     }
 
     @Register(description = "GLIST_USAGE")
