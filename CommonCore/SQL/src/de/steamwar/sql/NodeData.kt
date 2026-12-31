@@ -30,7 +30,7 @@ import org.jetbrains.exposed.v1.dao.CompositeEntity
 import org.jetbrains.exposed.v1.dao.CompositeEntityClass
 import org.jetbrains.exposed.v1.javatime.CurrentTimestamp
 import org.jetbrains.exposed.v1.javatime.timestamp
-import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.upsert
 import java.io.InputStream
 import java.util.zip.GZIPInputStream
 
@@ -79,14 +79,18 @@ class NodeData(id: EntityID<CompositeID>) : CompositeEntity(id) {
             }
 
         @JvmStatic
-        fun saveFromStream(node: SchematicNode, blob: InputStream, format: SchematicFormat) =
+        fun saveFromStream(node: SchematicNode, blob: InputStream, format: SchematicFormat) {
+            // Read before the transaction, a retry of it would find the stream empty
+            val data = blob.readBytes()
             useDb {
-                NodeDataTable.insert {
+                // CreatedAt only has a resolution of one second. A second save within it overwrites the first
+                NodeDataTable.upsert {
                     it[NodeDataTable.nodeId] = EntityID(node.getId(), SchematicNodeTable)
                     it[NodeDataTable.nodeFormat] = format
-                    it[NodeDataTable.schemData] = ExposedBlob(blob.readBytes())
+                    it[NodeDataTable.schemData] = ExposedBlob(data)
                 }
             }
+        }
     }
 
     fun schemData(decompress: Boolean) =
