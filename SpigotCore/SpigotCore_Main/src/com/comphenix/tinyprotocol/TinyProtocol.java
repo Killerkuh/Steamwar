@@ -6,9 +6,10 @@ import de.steamwar.core.Core;
 import io.netty.channel.*;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.Packet;
-import net.minecraft.network.protocol.login.ServerboundHelloPacket;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.network.ServerCommonPacketListenerImpl;
 import net.minecraft.server.network.ServerConnectionListener;
+import net.minecraft.server.network.ServerLoginPacketListenerImpl;
 import org.bukkit.craftbukkit.entity.CraftPlayer;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -33,8 +34,6 @@ import java.util.logging.Level;
  * @author Kristian
  */
 public class TinyProtocol {
-    // Speedup channel lookup
-    private Map<String, Channel> channelLookup = new MapMaker().weakValues().makeMap();
     private Listener listener;
 
     // Channels that have already been removed
@@ -321,23 +320,20 @@ public class TinyProtocol {
     }
 
     /**
-     * Retrieve the Netty channel associated with a player. This is cached.
+     * Retrieve the Netty channel of the connection the player belongs to.
+     * <p>
+     * Never look it up by name, a second connection with the same name can be open at the same time.
      *
      * @param player - the player.
      * @return The Netty channel.
      */
     public Channel getChannel(Player player) {
-        Channel channel = channelLookup.get(player.getName());
-
-        // Lookup channel again
-        if (channel == null) {
-            System.out.println(((CraftPlayer) player).getHandle());
-            System.out.println(((CraftPlayer) player).getHandle().connection);
-            Channel playerChannel = ((CraftPlayer) player).getHandle().connection.connection.channel;
-            channelLookup.put(player.getName(), channel = playerChannel);
-        }
-
-        return channel;
+        // Set from the login event on, the connection of the ServerPlayer itself only exists after the configuration phase
+        return switch (((CraftPlayer) player).getHandle().transferCookieConnection) {
+            case ServerLoginPacketListenerImpl login -> login.connection.channel;
+            case ServerCommonPacketListenerImpl listener -> listener.connection.channel;
+            case null, default -> throw new IllegalStateException("No connection for " + player.getName());
+        };
     }
 
     /**
@@ -422,10 +418,6 @@ public class TinyProtocol {
 
         @Override
         public void channelRead(ChannelHandlerContext ctx, Object msg) throws Exception {
-            // Intercept channel
-            final Channel channel = ctx.channel();
-            handleLoginStart(channel, msg);
-
             try {
                 msg = filterPacket(player, msg);
             } catch (Exception e) {
@@ -454,12 +446,6 @@ public class TinyProtocol {
 
             if (msg != null) {
                 super.write(ctx, msg, promise);
-            }
-        }
-
-        private void handleLoginStart(Channel channel, Object packet) {
-            if (packet instanceof ServerboundHelloPacket(String name, UUID packetId)) {
-                channelLookup.put(name, channel);
             }
         }
 
