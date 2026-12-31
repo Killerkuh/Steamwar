@@ -23,6 +23,7 @@ import de.steamwar.lobby.particle.ParticleEnum;
 import de.steamwar.lobby.particle.ParticleInventory;
 import de.steamwar.sql.SteamwarUser;
 import de.steamwar.sql.UserConfig;
+import de.steamwar.sql.UserPerm;
 import org.bukkit.entity.Player;
 
 import java.util.HashMap;
@@ -30,6 +31,8 @@ import java.util.Map;
 import java.util.UUID;
 
 public class LobbyPlayer {
+
+    private static final String FLY_CONFIG = "lobby-fly";
 
     private static Map<UUID, LobbyPlayer> cache = new HashMap<>();
 
@@ -39,13 +42,16 @@ public class LobbyPlayer {
     private boolean fly;
 
     private LobbyPlayer(UUID uuid) {
-        userId = SteamwarUser.get(uuid).getId();
+        SteamwarUser user = SteamwarUser.get(uuid);
+        userId = user.getId();
         cache.put(uuid, this);
         particle = null;
         String saved = UserConfig.getConfig(userId, "lobby-particle");
         if (saved != null) {
             particle = ParticleInventory.convertFromString(saved);
         }
+        // Players who lost the permission can't use /fly to turn it off again
+        fly = user.hasPerm(UserPerm.TEAM) && UserConfig.getConfig(userId, FLY_CONFIG) != null;
     }
 
     public boolean isFlying() {
@@ -53,6 +59,9 @@ public class LobbyPlayer {
     }
 
     public void setFly(boolean fly) {
+        if (this.fly == fly) return;
+
+        UserConfig.updatePlayerConfig(userId, FLY_CONFIG, fly ? "true" : null);
         this.fly = fly;
     }
 

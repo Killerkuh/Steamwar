@@ -24,7 +24,8 @@ import de.steamwar.bausystem.features.cannon.depth.Depth;
 import de.steamwar.bausystem.features.cannon.depth.DepthManager;
 import de.steamwar.bausystem.region.Region;
 import de.steamwar.linkage.Linked;
-import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.TNTPrimed;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -33,13 +34,17 @@ import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.util.Vector;
 
 import java.util.*;
-import java.util.stream.Collectors;
 
 @Linked
 public class CannonDetector implements Listener {
 
+    private static final double RANGE = 8;
+    // The search only finds hitboxes that overlap the box, TNT exactly RANGE above the explosion would merely touch it
+    private static final double SEARCH_RANGE = RANGE + 0.1;
+
     private Map<TNTPrimed, Vector> velocities = new HashMap<>();
-    private Map<TNTPrimed, Set<UUID>> propulsionOfProjectile = new HashMap<>();
+    private Map<TNTPrimed, Propulsions> propulsionOfProjectile = new HashMap<>();
+    private final Propulsions noPropulsions = new Propulsions();
 
     @EventHandler(priority = EventPriority.LOW)
     public void onEntityExplode(EntityExplodeEvent event) {
@@ -52,24 +57,21 @@ public class CannonDetector implements Listener {
 
         DepthManager.update(tnt, event.blockList());
 
-        List<TNTPrimed> tnts = Bukkit.getWorlds().get(0).getEntitiesByClass(TNTPrimed.class)
-                .stream()
-                .filter(entity -> entity != tnt)
-                .filter(entity -> entity.getFuseTicks() > 1)
-                .filter(entity -> entity.getLocation().distance(event.getLocation()) <= 8)
-                .collect(Collectors.toList());
+        // This runs for every exploding TNT: only look at the entities around it, never at all TNT of the world
+        Location explosion = event.getLocation();
+        Collection<Entity> nearby = explosion.getWorld().getNearbyEntities(explosion, SEARCH_RANGE, SEARCH_RANGE, SEARCH_RANGE,
+                entity -> entity instanceof TNTPrimed && entity != tnt && ((TNTPrimed) entity).getFuseTicks() > 1);
 
-        if (tnts.isEmpty()) {
-            return;
+        boolean wasEmpty = velocities.isEmpty();
+        Location location = explosion.clone();
+        for (Entity entity : nearby) {
+            if (entity.getLocation(location).distanceSquared(explosion) > RANGE * RANGE) continue;
+            TNTPrimed tntPrimed = (TNTPrimed) entity;
+            velocities.put(tntPrimed, tntPrimed.getVelocity());
+            propulsionOfProjectile.compute(tntPrimed, (__, propulsions) -> (propulsions == null ? noPropulsions : propulsions).with(tnt));
         }
 
-        boolean isEmpty = velocities.isEmpty();
-        tnts.forEach(tntPrimed -> {
-            velocities.put(tntPrimed, tntPrimed.getVelocity().clone());
-            propulsionOfProjectile.computeIfAbsent(tntPrimed, __ -> new HashSet<>()).add(tnt.getUniqueId());
-        });
-
-        if (!isEmpty) {
+        if (!wasEmpty || velocities.isEmpty()) {
             return;
         }
 
@@ -91,5 +93,24 @@ public class CannonDetector implements Listener {
             });
             velocities.clear();
         }, 1);
+    }
+
+    /**
+     * The explosions that pushed a projectile. Projectiles pushed by the same explosions share the same instance, so
+     * neither storing nor comparing them depends on the number of explosions. Remembering the last explosion is enough
+     * because explosions are handled one after another and every TNT only explodes once.
+     */
+    static final class Propulsions {
+
+        private UUID lastAdded;
+        private Propulsions withLastAdded;
+
+        private Propulsions with(TNTPrimed tnt) {
+            if (!tnt.getUniqueId().equals(lastAdded)) {
+                lastAdded = tnt.getUniqueId();
+                withLastAdded = new Propulsions();
+            }
+            return withLastAdded;
+        }
     }
 }

@@ -34,15 +34,18 @@ public class DepthManager {
 
     public void init(List<TNTPrimed> list, Depth depth) {
         for (TNTPrimed tnt : list) {
-            depths.putIfAbsent(tnt, depth);
+            if (depths.putIfAbsent(tnt, depth) == null) {
+                depth.addPending();
+            }
         }
     }
 
     public void update(TNTPrimed tnt, List<Block> blocks) {
         Depth depth = depths.remove(tnt);
         if (depth == null) return;
+        depth.removePending();
         depth.update(blocks);
-        if (depths.containsValue(depth)) return;
+        if (depth.hasPending()) return;
         depth.finish();
     }
 }

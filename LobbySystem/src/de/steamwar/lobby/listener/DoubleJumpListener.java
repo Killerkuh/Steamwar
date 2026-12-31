@@ -27,6 +27,7 @@ import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
@@ -38,7 +39,8 @@ public class DoubleJumpListener implements Listener {
 
     double multiplyer = 1.4;
 
-    @EventHandler
+    // After PlayerSpawn, changing the game mode there resets the flight permission
+    @EventHandler(priority = EventPriority.HIGHEST)
     public void handlePlayerJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
         player.setAllowFlight(true);

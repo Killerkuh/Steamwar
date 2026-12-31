@@ -164,7 +164,7 @@ public class CheckCommand extends SWCommand {
             return;
         }
         if (!schem.getSchemtype().check()) {
-            VelocityCore.getLogger().log(Level.SEVERE, () -> sender.user().getUserName() + " tried to check an uncheckable schematic!");
+            VelocityCore.getLogger().log(Level.WARNING, () -> sender.user().getUserName() + " tried to check an uncheckable schematic!");
             return;
         } else if (schem.getOwner() == sender.user().getId() && !sender.user().hasPerm(UserPerm.ADMINISTRATION)) {
             sender.system("CHECK_SCHEMATIC_OWN");
