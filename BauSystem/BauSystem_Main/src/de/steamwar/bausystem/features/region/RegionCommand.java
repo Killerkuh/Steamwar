@@ -20,6 +20,7 @@
 package de.steamwar.bausystem.features.region;
 
 import com.sk89q.worldedit.EditSession;
+import com.sk89q.worldedit.EmptyClipboardException;
 import com.sk89q.worldedit.WorldEdit;
 import com.sk89q.worldedit.bukkit.BukkitAdapter;
 import com.sk89q.worldedit.extent.clipboard.Clipboard;
@@ -210,10 +211,16 @@ public class RegionCommand extends SWCommand {
             return;
         }
 
-        ClipboardHolder clipboardHolder = WorldEdit.getInstance()
-                .getSessionManager()
-                .get(BukkitAdapter.adapt(p))
-                .getClipboard();
+        ClipboardHolder clipboardHolder;
+        try {
+            clipboardHolder = WorldEdit.getInstance()
+                    .getSessionManager()
+                    .get(BukkitAdapter.adapt(p))
+                    .getClipboard();
+        } catch (EmptyClipboardException e) {
+            BauSystem.MESSAGE.send("REGION_REGION_NO_CLIPBOARD", p);
+            return;
+        }
 
         boolean selectPasted = false;
         boolean ignoreAir = false;
