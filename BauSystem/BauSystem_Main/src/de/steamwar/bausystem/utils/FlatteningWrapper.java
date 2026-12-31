@@ -31,6 +31,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.Vector;
 
 import java.io.File;
+import java.io.IOException;
 
 public interface FlatteningWrapper {
     FlatteningWrapper impl = VersionDependent.getVersionImpl(BauSystem.getInstance());
@@ -47,7 +48,7 @@ public interface FlatteningWrapper {
     EditSession paste(PasteBuilder pasteBuilder);
 
     Clipboard copy(Point minPoint, Point maxPoint, Point copyPoint);
-    boolean backup(Point minPoint, Point maxPoint, File file);
+    void saveSchematic(Clipboard clipboard, File file) throws IOException;
 
     boolean inWater(World world, Vector tntPosition);
 }
