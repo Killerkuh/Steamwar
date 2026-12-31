@@ -6,8 +6,8 @@ import de.steamwar.core.Core;
 import io.netty.channel.*;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.Packet;
-import net.minecraft.network.protocol.login.ServerboundHelloPacket;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerConnectionListener;
 import org.bukkit.craftbukkit.entity.CraftPlayer;
 import org.bukkit.entity.Player;
@@ -34,8 +34,6 @@ import java.util.logging.Level;
  * @author Kristian
  */
 public class TinyProtocol {
-    // Speedup channel lookup
-    private Map<String, Channel> channelLookup = new MapMaker().weakValues().makeMap();
     private Listener listener;
 
     // Channels that have already been removed
@@ -150,10 +148,9 @@ public class TinyProtocol {
             public final void onPlayerLogin(PlayerLoginEvent e) {
                 if (closed) return;
 
-                // Since 1.21.7 the player has no connection yet, only channels seen at login start can be injected here
-                Channel channel = channelLookup.get(e.getPlayer().getName());
+                Channel channel = getChannel(e.getPlayer());
 
-                // Don't inject players that have been explicitly uninjected, or by the closed channel of an earlier connection
+                // Don't inject players that have been explicitly uninjected or already disconnected
                 if (channel != null && channel.isOpen() && !uninjectedChannels.contains(channel)) {
                     injectPlayer(e.getPlayer());
                 }
@@ -163,9 +160,9 @@ public class TinyProtocol {
             public final void onPlayerJoin(PlayerJoinEvent e) {
                 if (closed) return;
 
-                // Channels that did not pass the server channel handler, e.g. in-memory connections
+                // Players whose channel was not found at login
                 Channel channel = getChannel(e.getPlayer());
-                if (!uninjectedChannels.contains(channel) && !hasInjected(channel)) {
+                if (!uninjectedChannels.contains(channel)) {
                     injectPlayer(e.getPlayer());
                 }
             }
@@ -334,23 +331,28 @@ public class TinyProtocol {
     }
 
     /**
-     * Retrieve the Netty channel associated with a player. This is cached.
+     * Retrieve the Netty channel of the connection the player belongs to.
+     * <p>
+     * Never look it up by name, a second connection with the same name can be open at the same time.
      *
      * @param player - the player.
-     * @return The Netty channel.
+     * @return The Netty channel, or NULL if no connection of the server belongs to the player.
      */
     public Channel getChannel(Player player) {
-        Channel channel = channelLookup.get(player.getName());
-
-        // Lookup channel again, the cached one might belong to an earlier connection of the player
-        if (channel == null || !channel.isOpen()) {
-            System.out.println(((CraftPlayer) player).getHandle());
-            System.out.println(((CraftPlayer) player).getHandle().connection);
-            Channel playerChannel = ((CraftPlayer) player).getHandle().connection.connection.channel;
-            channelLookup.put(player.getName(), channel = playerChannel);
+        ServerPlayer handle = ((CraftPlayer) player).getHandle();
+        if (handle.connection != null) {
+            return handle.connection.connection.channel;
         }
 
-        return channel;
+        // Since 1.21.7 the player has no connection yet during the login event, but the connection already knows its player
+        synchronized (networkManagers) {
+            for (Connection connection : networkManagers) {
+                if (connection.savedPlayerForLegacyEvents == handle) {
+                    return connection.channel;
+                }
+            }
+        }
+        return null;
     }
 
     /**
@@ -435,10 +437,6 @@ public class TinyProtocol {
 
         @Override
         public void channelRead(ChannelHandlerContext ctx, Object msg) throws Exception {
-            // Intercept channel
-            final Channel channel = ctx.channel();
-            handleLoginStart(channel, msg);
-
             try {
                 msg = filterPacket(player, msg);
             } catch (Exception e) {
@@ -467,12 +465,6 @@ public class TinyProtocol {
 
             if (msg != null) {
                 super.write(ctx, msg, promise);
-            }
-        }
-
-        private void handleLoginStart(Channel channel, Object packet) {
-            if (packet instanceof ServerboundHelloPacket(String name, UUID packetId)) {
-                channelLookup.put(name, channel);
             }
         }
 
