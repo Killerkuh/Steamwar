@@ -19,59 +19,200 @@
 
 package de.steamwar.bausystem.features.world;
 
+import com.sk89q.worldedit.extent.clipboard.Clipboard;
+import de.steamwar.bausystem.BauSystem;
 import de.steamwar.bausystem.Permission;
+import de.steamwar.core.CRIUSleepEvent;
+import de.steamwar.core.worldedit.WorldEditWrapper;
 import de.steamwar.linkage.Linked;
+import de.steamwar.linkage.api.Disable;
+import de.steamwar.sql.NoClipboardException;
 import de.steamwar.sql.NodeData;
 import de.steamwar.sql.SchematicData;
 import de.steamwar.sql.SchematicNode;
 import de.steamwar.sql.SteamwarUser;
+import de.steamwar.sql.internal.KotlinDatabaseKt;
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.plugin.IllegalPluginAccessException;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.logging.Level;
+
+/**
+ * Keeps the clipboard of supervisors in the database across servers.
+ * <p>
+ * Database work runs on one background thread, so a save queued on quit always finishes before
+ * the load queued by a later join on this server. WorldEdit sessions are only touched on the main thread.
+ */
 @Linked
-public class ClipboardListener implements Listener {
+public class ClipboardListener implements Listener, Disable {
 
     private static final String CLIPBOARD_SCHEMNAME = "//copy";
+    // Below the CrashDetector hard stop, which would close the database mid save
+    private static final long FLUSH_TIMEOUT_SECONDS = 30;
+
+    private final ExecutorService database = Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "ClipboardSync");
+        thread.setDaemon(true);
+        return thread;
+    });
+
+    // Main thread only: players whose stored clipboard has not been applied yet.
+    // Not an SWPlayer component: it must tell a rejoin (a new Player object) apart from the old connection, so it is keyed by identity
+    private final Set<Player> pendingLoads = Collections.newSetFromMap(new IdentityHashMap<>());
 
     @EventHandler
     public void onLogin(PlayerJoinEvent e) {
-        if (!Permission.SUPERVISOR.hasPermission(e.getPlayer())) return;
+        Player player = e.getPlayer();
+        if (!Permission.SUPERVISOR.hasPermission(player)) return;
 
-        SchematicNode schematic;
-        try {
-            schematic = SchematicNode.getSchematicNode(SteamwarUser.get(e.getPlayer().getUniqueId()).getId(), CLIPBOARD_SCHEMNAME, (Integer) null);
-        } catch (Exception ex) {
-            return;
-        }
-        if (schematic == null) return;
-        try {
-            new SchematicData(schematic).loadToPlayer(e.getPlayer());
-        } catch (Exception ex) {
-            // ignore cause players do all kind of stuff with schematics.... like massively oversized schems
-            schematic.delete();
-        }
+        int userId = SteamwarUser.get(player.getUniqueId()).getId();
+        pendingLoads.add(player);
+        database.execute(() -> {
+            Clipboard clipboard = null;
+            try {
+                // Skip loads still queued on disable, the saves behind them have priority
+                if (BauSystem.getInstance().isEnabled()) clipboard = load(userId);
+            } finally {
+                // Always hand back to the main thread so pendingLoads is cleaned up
+                Clipboard loaded = clipboard;
+                try {
+                    if (!BauSystem.getInstance().isEnabled()) throw new IllegalPluginAccessException();
+                    Bukkit.getScheduler().runTask(BauSystem.getInstance(), () -> apply(player, loaded));
+                } catch (IllegalPluginAccessException ex) {
+                    close(loaded);
+                }
+            }
+        });
     }
 
     @EventHandler
     public void onLogout(PlayerQuitEvent e) {
-        if (!Permission.SUPERVISOR.hasPermission(e.getPlayer())) return;
+        save(e.getPlayer());
+    }
 
-        SchematicNode schematic = SchematicNode.getSchematicNode(SteamwarUser.get(e.getPlayer().getUniqueId()).getId(), CLIPBOARD_SCHEMNAME, (Integer) null);
-        boolean newSchem = false;
-        if (schematic == null) {
-            schematic = SchematicNode.createSchematic(SteamwarUser.get(e.getPlayer().getUniqueId()).getId(), CLIPBOARD_SCHEMNAME, null);
-            newSchem = true;
+    @EventHandler
+    public void onCRIUSleep(CRIUSleepEvent e) {
+        // All players have been kicked, their clipboards have to reach the database before it is closed
+        try {
+            database.submit(() -> {}).get(FLUSH_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        } catch (Exception ex) {
+            if (ex instanceof InterruptedException) Thread.currentThread().interrupt();
+            BauSystem.getInstance().getLogger().log(Level.WARNING, "Clipboards could not be saved in time", ex);
+        }
+    }
+
+    @Override
+    public void disable() {
+        // Plugins are disabled before the remaining players are removed, so their quit events never reach this listener
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            try {
+                save(player);
+            } catch (Exception ex) {
+                BauSystem.getInstance().getLogger().log(Level.WARNING, "Could not save clipboard of " + player.getName(), ex);
+            }
         }
 
+        database.shutdown();
         try {
-            NodeData.get(schematic).forEach(NodeData::delete);
-            SchematicData.saveFromPlayer(e.getPlayer(), schematic);
-        } catch (Exception ex) {
-            if (newSchem) {
-                schematic.delete();
+            if (!database.awaitTermination(FLUSH_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                BauSystem.getInstance().getLogger().log(Level.WARNING, "Clipboards could not be saved in time");
+                // Stop before SpigotCore closes the database, a later task would open it again
+                database.shutdownNow();
             }
+        } catch (InterruptedException ex) {
+            database.shutdownNow();
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private void apply(Player player, Clipboard clipboard) {
+        boolean pending = pendingLoads.remove(player);
+        if (clipboard == null) return;
+        // The player left, a rejoin is a new Player. Otherwise the stored clipboard wins, as it did when it was loaded in the join event
+        if (!pending || Bukkit.getPlayer(player.getUniqueId()) != player) {
+            close(clipboard);
+            return;
+        }
+        WorldEditWrapper.impl.setPlayerClipboard(player, clipboard);
+    }
+
+    private void save(Player player) {
+        if (!Permission.SUPERVISOR.hasPermission(player)) return;
+
+        // The stored clipboard was not applied yet, so the database is still current
+        if (pendingLoads.remove(player)) return;
+
+        // Serialise on the main thread: FAWE may release the clipboard once the quit event is done
+        byte[] data;
+        try (InputStream stream = WorldEditWrapper.impl.getPlayerClipboard(player)) {
+            data = stream.readAllBytes();
+        } catch (NoClipboardException ex) {
+            // An empty clipboard clears the stored one
+            data = null;
+        } catch (IOException ex) {
+            BauSystem.getInstance().getLogger().log(Level.WARNING, "Could not serialise clipboard of " + player.getName(), ex);
+            return;
+        }
+
+        int userId = SteamwarUser.get(player.getUniqueId()).getId();
+        byte[] serialised = data;
+        database.execute(() -> store(userId, serialised));
+    }
+
+    private static void close(Clipboard clipboard) {
+        if (clipboard != null) clipboard.close();
+    }
+
+    private static Clipboard load(int userId) {
+        SchematicNode schematic;
+        try {
+            schematic = SchematicNode.getSchematicNode(userId, CLIPBOARD_SCHEMNAME, (Integer) null);
+        } catch (Exception ex) {
+            BauSystem.getInstance().getLogger().log(Level.WARNING, "Could not load clipboard of user " + userId, ex);
+            return null;
+        }
+        if (schematic == null) return null;
+        try {
+            return new SchematicData(schematic).load();
+        } catch (Exception ex) {
+            // ignore cause players do all kind of stuff with schematics.... like massively oversized schems
+            schematic.delete();
+            return null;
+        }
+    }
+
+    private static void store(int userId, byte[] data) {
+        try {
+            // One transaction, so a failed save keeps the previous clipboard
+            KotlinDatabaseKt.useDb(transaction -> {
+                SchematicNode schematic = SchematicNode.getSchematicNode(userId, CLIPBOARD_SCHEMNAME, (Integer) null);
+                if (schematic == null) {
+                    if (data == null) return Boolean.TRUE;
+                    schematic = SchematicNode.createSchematic(userId, CLIPBOARD_SCHEMNAME, null);
+                }
+
+                NodeData.get(schematic).forEach(NodeData::delete);
+                if (data != null) {
+                    NodeData.saveFromStream(schematic, new ByteArrayInputStream(data), WorldEditWrapper.impl.getNativeFormat());
+                }
+                return Boolean.TRUE;
+            });
+        } catch (Exception ex) {
+            BauSystem.getInstance().getLogger().log(Level.WARNING, "Could not save clipboard of user " + userId, ex);
         }
     }
 }
