@@ -49,6 +49,17 @@ public class MixinAgent {
         throw new IllegalStateException("Utility class");
     }
 
+    private static final String LOG4J_LOG_MANAGER = "org.apache.logging.log4j.jul.LogManager";
+
+    static {
+        // Velocity sends java.util.logging to log4j with this property, but only sets it in its main class. The first
+        // logger of the agent would fix the JDK LogManager before that, and plugin logs would miss log4j.
+        if (System.getProperty("java.util.logging.manager") == null && ClassLoader.getSystemResource(LOG4J_LOG_MANAGER.replace('.', '/') + ".class") != null) {
+            System.setProperty("java.util.logging.manager", LOG4J_LOG_MANAGER);
+        }
+    }
+
+    // After the static block, it creates the LogManager
     private static final Logger LOG = Logger.getLogger("MixinAgent");
 
     private static boolean started = false;
