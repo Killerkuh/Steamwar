@@ -60,8 +60,6 @@ public class ConnectionListener extends BasicListener {
         newPlayers.add(player);
     }
 
-    private static final Set<String> TEAM_PERMISSIONS = Set.of("velocity.command.glist");
-
     @Subscribe
     public void onPermissionSetup(PermissionsSetupEvent event) {
         event.setProvider(subject -> {
@@ -72,8 +70,6 @@ public class ConnectionListener extends BasicListener {
             Set<UserPerm> perms = SteamwarUser.getOrCreate(player.getUniqueId(), player.getUsername(), ConnectionListener::newPlayer).perms();
             if (perms.contains(UserPerm.ADMINISTRATION)) {
                 return perm -> Tristate.TRUE;
-            } else if (perms.contains(UserPerm.TEAM)) {
-                return perm -> Tristate.fromBoolean(TEAM_PERMISSIONS.contains(perm));
             } else {
                 return perm -> Tristate.FALSE;
             }
