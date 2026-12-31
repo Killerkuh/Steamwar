@@ -41,9 +41,22 @@ public class Depth {
     private Vector minVector = null;
     private Vector maxVector = null;
     private int tntCount = 0;
+    private int pendingTnt = 0;
 
     public Depth(Region region) {
         this.region = region;
+    }
+
+    void addPending() {
+        pendingTnt++;
+    }
+
+    void removePending() {
+        pendingTnt--;
+    }
+
+    boolean hasPending() {
+        return pendingTnt > 0;
     }
 
     public void update(List<Block> blocks) {
