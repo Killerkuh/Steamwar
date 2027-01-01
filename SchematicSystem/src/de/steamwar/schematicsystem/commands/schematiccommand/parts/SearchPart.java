@@ -35,6 +35,7 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static de.steamwar.schematicsystem.commands.schematiccommand.SchematicCommandUtils.createCachedSchemList;
@@ -53,7 +54,7 @@ public class SearchPart extends SWCommand {
         Class<?> clazz = Material.class;
         searchMapper.put("-item", SWCommandUtils.createEnumMapper((Class<Enum<?>>) clazz));
         searchMapper.put("-public", null);
-        searchMapper.put("-ignoreCase", null);
+        searchMapper.put("-matchCase", null);
         searchMapper.put("-exclude", SWCommandUtils.createMapper(Function.identity(), (commandSender, s) -> Collections.singletonList(s)));
         searchMapper.put("-excludeType", SWCommandUtils.createMapper(SchematicType.values().stream().map(SchematicType::name).toArray(String[]::new)));
         searchMapper.put("-excludeOwner", SWCommandUtils.createMapper(Function.identity(), (commandSender, s) -> Collections.singletonList(s)));
@@ -77,7 +78,7 @@ public class SearchPart extends SWCommand {
         List<Predicate<SchematicNode>> predicates = new ArrayList<>();
         List<String> nameList = new ArrayList<>();
         int i = 0;
-        AtomicBoolean isIgnoreCase = new AtomicBoolean(false);
+        AtomicBoolean isIgnoreCase = new AtomicBoolean(true);
         while (i < query.length) {
             String current = query[i];
             if (searchMapper.containsKey(current)) {
@@ -86,8 +87,8 @@ public class SearchPart extends SWCommand {
                         case "-public":
                             userId = 0;
                             break;
-                        case "-ignoreCase":
-                            isIgnoreCase.set(true);
+                        case "-matchCase":
+                            isIgnoreCase.set(false);
                             break;
                         default:
                             throw new IllegalStateException("Unexpected value: " + current);
@@ -145,7 +146,7 @@ public class SearchPart extends SWCommand {
         }).collect(Collectors.toList());
         createCachedSchemList(player, nodes, Math.max(page - 1, 0), null, SchematicCommandUtils.SchematicListBehavior.builder().setPublics(userId == 0).setShowPath(false).setRenderHook(s -> {
             for (String ss : nameList) {
-                s = s.replace(ss, "§e§l" + ss + "§7");
+                s = s.replaceAll((isIgnoreCase.get() ? "(?iu)" : "") + Pattern.quote(ss), "§e§l$0§7");
             }
             return "§7" + s;
         }).setNonCachedBreadcrumbs(true).build());
